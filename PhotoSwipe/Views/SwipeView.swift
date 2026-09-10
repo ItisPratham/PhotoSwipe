@@ -208,6 +208,7 @@ struct SwipeView: View {
         .onKeyPress(.rightArrow) { decide(.right) }
         .onKeyPress(.upArrow) { decide(.up) }
         .onKeyPress(.downArrow) { undoFromKeyboard() }
+        .onKeyPress(.space) { zoomFromKeyboard() }
     }
 
     private func scheduleFreedBannerDismiss(for bytes: Int64?) {
@@ -554,6 +555,15 @@ struct SwipeView: View {
         return .handled
     }
 
+    /// Space is the Mac's preview key. Matches the pinch gesture, which also
+    /// refuses videos: those get a player, not a zoomable still.
+    private func zoomFromKeyboard() -> KeyPress.Result {
+        guard deckAcceptsKeys, let asset = viewModel.currentAsset, !asset.isVideo
+        else { return .ignored }
+        zoomAsset = asset
+        return .handled
+    }
+
     private func undoFromKeyboard() -> KeyPress.Result {
         guard deckAcceptsKeys, viewModel.canUndo else { return .ignored }
         viewModel.undo(using: service)
@@ -593,6 +603,7 @@ struct SwipeView: View {
             }
             .disabled(!viewModel.canUndo)
             .opacity(viewModel.canUndo ? 1 : 0.35)
+            .keyboardShortcut("z", modifiers: .command)
             .accessibilityLabel("Undo last swipe")
         }
         .padding(.horizontal, 24)
