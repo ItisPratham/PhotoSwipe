@@ -23,6 +23,9 @@ struct SwipeView: View {
     @GestureState private var dragTranslation: CGSize = .zero
     /// Held position for the off-screen fly animation after a committed swipe.
     @State private var exitOffset: CGSize = .zero
+    /// Arrow keys only reach the deck while it holds focus. Taken on appear so
+    /// a hardware keyboard (Mac, or an iPad with one) works without a click.
+    @FocusState private var deckFocused: Bool
     @State private var isExiting = false
     @State private var showReviewSheet = false
     @State private var zoomAsset: PhotoAsset?
@@ -197,6 +200,14 @@ struct SwipeView: View {
         .fullScreenCover(item: $zoomAsset) { asset in
             PhotoZoomView(asset: asset, service: service)
         }
+        .focusable()
+        .focusEffectDisabled()
+        .focused($deckFocused)
+        .onAppear { deckFocused = true }
+        .onKeyPress(.leftArrow) { decide(.left) }
+        .onKeyPress(.rightArrow) { decide(.right) }
+        .onKeyPress(.upArrow) { decide(.up) }
+        .onKeyPress(.downArrow) { undoFromKeyboard() }
     }
 
     private func scheduleFreedBannerDismiss(for bytes: Int64?) {
@@ -488,23 +499,25 @@ struct SwipeView: View {
             // springs the card back to centre.
             return
         }
-        completeSwipe(translation: translation, vertical: vertical)
+        completeSwipe(vertical ? .up : (translation.width > 0 ? .right : .left),
+                      from: translation)
     }
 
     private enum SwipeDirection { case left, right, up }
 
-    private func completeSwipe(translation: CGSize, vertical: Bool) {
-        let direction: SwipeDirection = vertical ? .up : (translation.width > 0 ? .right : .left)
+    /// `anchor` is where the exit animation starts: the lift-off point for a
+    /// drag, or `.zero` for a key press, which never lifted off anywhere.
+    private func completeSwipe(_ direction: SwipeDirection, from anchor: CGSize) {
         let exit: CGSize
         switch direction {
-        case .right: exit = CGSize(width: exitDistance, height: translation.height)
-        case .left:  exit = CGSize(width: -exitDistance, height: translation.height)
-        case .up:    exit = CGSize(width: translation.width, height: -exitDistance)
+        case .right: exit = CGSize(width: exitDistance, height: anchor.height)
+        case .left:  exit = CGSize(width: -exitDistance, height: anchor.height)
+        case .up:    exit = CGSize(width: anchor.width, height: -exitDistance)
         }
 
         // Anchor exitOffset to the lift-off point so swapping the displayOffset
         // source (dragTranslation → exitOffset) doesn't snap the card.
-        exitOffset = translation
+        exitOffset = anchor
         isExiting = true
         withAnimation(.easeOut(duration: 0.25)) {
             exitOffset = exit
@@ -522,6 +535,29 @@ struct SwipeView: View {
             isExiting = false
             exitOffset = .zero
         }
+    }
+
+    // MARK: - Keyboard
+
+    /// False while something covers the deck — a sheet, the zoom cover, the
+    /// explainer alert, a pushed "more like this" deck — or while a card is
+    /// still flying off. A key press then would decide a card the user can no
+    /// longer see, which a swipe can't do because the cover eats the touch.
+    private var deckAcceptsKeys: Bool {
+        !isExiting && !showReviewSheet && zoomAsset == nil
+            && similarExplainerAsset == nil && similarRoute == nil
+    }
+
+    private func decide(_ direction: SwipeDirection) -> KeyPress.Result {
+        guard deckAcceptsKeys, viewModel.currentAsset != nil else { return .ignored }
+        completeSwipe(direction, from: .zero)
+        return .handled
+    }
+
+    private func undoFromKeyboard() -> KeyPress.Result {
+        guard deckAcceptsKeys, viewModel.canUndo else { return .ignored }
+        viewModel.undo(using: service)
+        return .handled
     }
 
     // MARK: - Actions bar
