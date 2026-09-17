@@ -19,6 +19,7 @@ enum Theme {
         static let cardPadding: CGFloat = 16
     }
 
-    /// The standard elevated card surface, adapting to light/dark automatically.
+    /// The standard elevated card surface. A system colour, so it still comes
+    /// from the palette the app is locked to (dark, see `UIUserInterfaceStyle`).
     static let cardSurface = Color(.secondarySystemBackground)
 }

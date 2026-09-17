@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// RootView shows this over whatever loads first (onboarding, the permission
 /// screen, or the Browse grid). The background is `.systemBackground` so the
-/// crossfade into any of those is seamless in both light and dark.
+/// crossfade into any of those is seamless.
 struct LaunchView: View {
     /// Flips true once the underlying content is ready (library loaded, or
     /// nothing to load) *and* a minimum on-screen time has elapsed. Triggers
