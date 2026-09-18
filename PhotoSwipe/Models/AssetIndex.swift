@@ -39,7 +39,7 @@ final class AssetIndex {
     var hasAnimal: Bool?
     var categorizedAt: Date?
 
-    /// MobileCLIP image embedding, encoded as 512 little-endian Float16s.
+    /// Search-model image embedding, encoded as little-endian Float16s.
     /// Optional columns keep existing duplicate stores migratable, and avoid
     /// loading these comparatively large blobs in duplicate/category reads.
     var searchEmbedding: Data?
@@ -58,7 +58,7 @@ final class AssetIndex {
 }
 
 /// Small per-store metadata. The image/text model fingerprint prevents a
-/// changed MobileCLIP pair from mixing vectors from incompatible spaces.
+/// changed search tower pair from mixing vectors from incompatible spaces.
 @Model
 final class IndexMetadata {
     @Attribute(.unique) var key: String

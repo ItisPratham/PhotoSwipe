@@ -5,7 +5,7 @@ final class CLIPTokenizerTests: XCTestCase {
     func testReferenceSequences() throws {
         let tokenizer = try CLIPTokenizer(bundle: .main)
         let fixture = try fixture()
-        XCTAssertEqual(fixture.contextLength, CLIPTokenizer.contextLength)
+        XCTAssertEqual(fixture.contextLength, CLIPTokenizer.defaultContextLength)
         XCTAssertEqual(fixture.sequences.count, 20)
         for sequence in fixture.sequences {
             XCTAssertEqual(tokenizer.encode(sequence.text), sequence.ids, sequence.text)
@@ -22,9 +22,28 @@ final class CLIPTokenizerTests: XCTestCase {
     func testTruncationRetainsTheEndToken() throws {
         let fixture = try fixture()
         let overlength = try XCTUnwrap(fixture.sequences.last)
-        XCTAssertEqual(overlength.ids.count, CLIPTokenizer.contextLength)
+        XCTAssertEqual(overlength.ids.count, CLIPTokenizer.defaultContextLength)
         XCTAssertEqual(overlength.ids.first, 49_406)
         XCTAssertEqual(overlength.ids.last, 49_407)
+    }
+
+    func testPECoreContextPadsAndTruncatesTo32Tokens() throws {
+        let tokenizer = try CLIPTokenizer(bundle: .main, contextLength: 32)
+        XCTAssertEqual(tokenizer.encode("beach at sunset"), [
+            49_406, 2_117, 536, 3_424, 49_407, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ])
+        XCTAssertEqual(tokenizer.encode("café 東京 family"), [
+            49_406, 15_304, 48_338, 21_078, 361, 1_315, 49_407, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ])
+        XCTAssertEqual(
+            tokenizer.encode(Array(repeating: "overlength", count: 100).joined(separator: " ")),
+            [49_406, 1_658, 10_130, 1_658, 10_130, 1_658, 10_130, 1_658,
+             10_130, 1_658, 10_130, 1_658, 10_130, 1_658, 10_130, 1_658,
+             10_130, 1_658, 10_130, 1_658, 10_130, 1_658, 10_130, 1_658,
+             10_130, 1_658, 10_130, 1_658, 10_130, 1_658, 10_130, 49_407]
+        )
     }
 
     /// The reference runs ftfy before tokenizing, so a smart apostrophe or

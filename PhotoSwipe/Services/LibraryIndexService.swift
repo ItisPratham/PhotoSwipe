@@ -119,25 +119,35 @@ final class LibraryIndexService: @unchecked Sendable {
 
     /// One asset, one thumbnail. Existing rows receive only missing enrichment.
     private func index(_ work: PendingWork, embedder: SearchEmbedder?) async -> ScanResult? {
-        guard let cgImage = await PhotoKitImages.workingImage(
-            for: work.asset.phAsset, side: thumbnailSize, resizeMode: .fast
-        ) else { return nil }
+        async let visionFetch: CGImage? = (work.needsDuplicate || work.needsCategories)
+            ? PhotoKitImages.workingImage(for: work.asset.phAsset, side: thumbnailSize, resizeMode: .fast)
+            : nil
+        async let searchFetch: CGImage? = work.needsSearch
+            ? PhotoKitImages.workingImage(
+                for: work.asset.phAsset, side: CGFloat(SearchEmbedder.imageSide), resizeMode: .exact
+            ) : nil
+        let (visionImage, searchImage) = await (visionFetch, searchFetch)
         if work.needsDuplicate {
+            guard let visionImage else { return nil }
             guard var indexed = try? await vision.indexedAsset(
                 localIdentifier: work.asset.id,
-                image: cgImage,
+                image: visionImage,
                 byteSize: resourceSize(for: work.asset.phAsset),
                 includeCategories: work.needsCategories
             ) else { return nil }
-            if work.needsSearch { indexed.searchEmbedding = await embedder?.imageEmbeddingIfPossible(cgImage) }
+            if work.needsSearch, let searchImage {
+                indexed.searchEmbedding = await embedder?.imageEmbeddingIfPossible(searchImage)
+            }
             return ScanResult(id: work.asset.id, indexed: indexed)
         }
 
-        async let category: CategoryMeasurement? = work.needsCategories
-            ? vision.categoryMeasurementIfPossible(for: cgImage) : nil
-        async let embedding: Data? = work.needsSearch
-            ? embedder?.imageEmbeddingIfPossible(cgImage) : nil
-        return await ScanResult(id: work.asset.id, category: category, embedding: embedding)
+        let category: CategoryMeasurement? = if let visionImage, work.needsCategories {
+            await vision.categoryMeasurementIfPossible(for: visionImage)
+        } else { nil }
+        let embedding: Data? = if let searchImage, work.needsSearch {
+            await embedder?.imageEmbeddingIfPossible(searchImage)
+        } else { nil }
+        return ScanResult(id: work.asset.id, category: category, embedding: embedding)
     }
 
     private func flush(

@@ -1,6 +1,6 @@
 import Foundation
 
-/// MobileCLIP's 77-token byte-pair tokenizer: a Swift port of OpenCLIP's
+/// CLIP byte-pair tokenizer: a Swift port of OpenCLIP's
 /// `tokenizer.py` (mlfoundations/open_clip, MIT), reading the MIT-licensed
 /// vocabulary and merges Apple ships with its iOS sample. Initialization
 /// validates them once, so an unavailable or mismatched search bundle is
@@ -20,26 +20,29 @@ struct CLIPTokenizer {
         }
     }
 
-    static let contextLength = 77
+    static let defaultContextLength = 77
     private static let mergeCount = 49_152 - 256 - 2
 
     let startToken: Int32
     let endToken: Int32
     let vocabularyCount: Int
+    let contextLength: Int
     private let vocabulary: [String: Int32]
     private let ranks: [Pair: Int]
     private let byteEncoder: [UInt8: String]
 
-    init(bundle: Bundle = .main) throws {
+    init(bundle: Bundle = .main, contextLength: Int = Self.defaultContextLength) throws {
         guard let vocabularyURL = bundle.url(forResource: "clip-vocab", withExtension: "json"),
               let mergeURL = bundle.url(forResource: "clip-merges", withExtension: "txt") else {
             throw Error.missingResource("clip-vocab.json or clip-merges.txt")
         }
         try self.init(vocabularyData: Data(contentsOf: vocabularyURL),
-                      merges: String(contentsOf: mergeURL, encoding: .utf8))
+                      merges: String(contentsOf: mergeURL, encoding: .utf8),
+                      contextLength: contextLength)
     }
 
-    init(vocabularyData: Data, merges: String) throws {
+    init(vocabularyData: Data, merges: String, contextLength: Int = Self.defaultContextLength) throws {
+        precondition(contextLength >= 2)
         let decoded = try JSONDecoder().decode([String: Int].self, from: vocabularyData)
         guard decoded.count == 49_408,
               decoded.values.min() == 0,
@@ -64,10 +67,11 @@ struct CLIPTokenizer {
         startToken = Int32(start)
         endToken = Int32(end)
         vocabularyCount = decoded.count
+        self.contextLength = contextLength
         byteEncoder = Self.makeByteEncoder()
     }
 
-    /// Returns exactly 77 Int32 token IDs. It preserves OpenCLIP's start/end
+    /// Returns exactly `contextLength` Int32 token IDs. It preserves OpenCLIP's start/end
     /// tokens, zero padding, and end-token-preserving truncation.
     func encode(_ text: String) -> [Int32] {
         var tokens = [startToken]
@@ -81,11 +85,11 @@ struct CLIPTokenizer {
             }
         }
         tokens.append(endToken)
-        if tokens.count > Self.contextLength {
-            tokens = Array(tokens.prefix(Self.contextLength))
-            tokens[Self.contextLength - 1] = endToken
+        if tokens.count > contextLength {
+            tokens = Array(tokens.prefix(contextLength))
+            tokens[contextLength - 1] = endToken
         }
-        tokens.append(contentsOf: repeatElement(0, count: Self.contextLength - tokens.count))
+        tokens.append(contentsOf: repeatElement(0, count: contextLength - tokens.count))
         return tokens
     }
 

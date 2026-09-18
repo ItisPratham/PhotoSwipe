@@ -2,6 +2,17 @@ import XCTest
 @testable import PhotoSwipe
 
 final class SearchEmbedderTests: XCTestCase {
+    func testReleaseSearchModelSelection() throws {
+        let spec = try XCTUnwrap(SearchModelSpec.installed(in: .main))
+        XCTAssertEqual(spec.family, .peCoreS16)
+        XCTAssertEqual(spec.imageSide, 384)
+        XCTAssertEqual(spec.contextLength, 32)
+        XCTAssertEqual(spec.dimension, 512)
+        let embedder = SearchEmbedder()
+        XCTAssertEqual(embedder.availability, .ready)
+        XCTAssertNotNil(embedder.modelFingerprint)
+    }
+
     func testEmbeddingStorageRoundTripsAsFixedFloat16Payload() throws {
         var vector = [Float](repeating: 0, count: SearchEmbedder.dimension)
         vector[0] = 1.25

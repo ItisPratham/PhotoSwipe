@@ -78,11 +78,7 @@ final class SearchEmbedder: @unchecked Sendable {
     }
 
     private static func candidate(in bundle: Bundle) -> SearchModelSpec {
-        let siglip = SearchModelSpec.sigLIP2
-        let siglipStarted = siglip.modelURL(for: .image, in: bundle) != nil
-            || siglip.modelURL(for: .text, in: bundle) != nil
-            || siglip.hasTokenizerResources(in: bundle)
-        return siglipStarted ? siglip : .mobileCLIPS2
+        .peCoreS16
     }
 
     /// Encodes a photo as little-endian Float16 values, one per dimension of
@@ -135,8 +131,9 @@ final class SearchEmbedder: @unchecked Sendable {
               let values = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let checkpoint = values["checkpointSHA256"] as? String,
               let source = values["sourceCommit"] as? String,
-              !checkpoint.isEmpty, !source.isEmpty else { return nil }
-        return "\(spec.family.rawValue):\(source):\(checkpoint)"
+              let preprocessing = values["preprocessingVersion"] as? String,
+              !checkpoint.isEmpty, !source.isEmpty, !preprocessing.isEmpty else { return nil }
+        return "\(spec.family.rawValue):\(source):\(checkpoint):\(preprocessing)"
     }
 
     func imageEmbeddingIfPossible(_ image: CGImage) async -> Data? {
@@ -154,7 +151,8 @@ final class SearchEmbedder: @unchecked Sendable {
             data: &pixels, width: side, height: side, bitsPerComponent: 8,
             bytesPerRow: side * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info.rawValue
         ) else { throw Error.inferenceFailed("could not prepare RGB pixels") }
-        context.interpolationQuality = .high
+        // Medium is the closest native approximation to PE's bilinear resize.
+        context.interpolationQuality = .medium
         let drawSize: CGSize
         if spec.squashesAspectRatio {
             drawSize = CGSize(width: side, height: side)
@@ -223,7 +221,8 @@ private final class LockedTokenizer: @unchecked Sendable {
         if result == nil {
             result = Result {
                 switch spec.family {
-                case .mobileCLIPS2: Loaded.clip(try CLIPTokenizer(bundle: bundle))
+                case .peCoreS16, .mobileCLIPS2:
+                    Loaded.clip(try CLIPTokenizer(bundle: bundle, contextLength: spec.contextLength))
                 case .sigLIP2: Loaded.sentencePiece(try SentencePieceTokenizer(bundle: bundle))
                 }
             }

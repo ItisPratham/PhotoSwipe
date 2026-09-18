@@ -13,7 +13,7 @@ struct IndexedAsset: Sendable, Hashable {
     var aestheticScore: Float? = nil
     /// Categorize-pass results, set when the scan ran with categories on.
     var categories: CategoryMeasurement? = nil
-    /// Present only when this scan successfully produced a MobileCLIP vector.
+    /// Present only when this scan successfully produced a search vector.
     var searchEmbedding: Data? = nil
 }
 

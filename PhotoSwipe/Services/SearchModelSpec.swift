@@ -3,10 +3,9 @@ import Foundation
 /// Which search model this build actually has, and the constants that follow
 /// from it.
 ///
-/// Two families are supported. **MobileCLIP S2** is what the repository has
-/// been developed against; its weights are research-only. **SigLIP 2** is the
-/// alternative for a build that has to be distributable — its checkpoints are
-/// CC-BY 4.0, so they can be used commercially with attribution.
+/// PE-Core-S16-384 is the release search model. The older specifications remain
+/// only so historical conversion code is readable; installed-model selection
+/// does not fall back to them.
 ///
 /// They are not interchangeable at runtime: different tokenizers, different
 /// input sizes, different pixel normalisation, and different embedding widths.
@@ -16,6 +15,7 @@ import Foundation
 /// and reindexes rather than mixing two embedding spaces.
 struct SearchModelSpec: Equatable {
     enum Family: String, Equatable {
+        case peCoreS16
         case mobileCLIPS2
         case sigLIP2
     }
@@ -44,6 +44,21 @@ struct SearchModelSpec: Equatable {
 
     var embeddingByteCount: Int { dimension * MemoryLayout<Float16>.size }
 
+    static let peCoreS16 = SearchModelSpec(
+        family: .peCoreS16,
+        imageModelName: "PECoreS16Image",
+        textModelName: "PECoreS16Text",
+        provenanceResource: "pe-core-s16-provenance",
+        dimension: 512,
+        imageSide: 384,
+        contextLength: 32,
+        pixelMean: 0.5,
+        pixelStd: 0.5,
+        squashesAspectRatio: true,
+        // Conservative until tuned against a real photo library.
+        cutoff: 0.15
+    )
+
     /// MobileCLIP's own preprocessing is `ToTensor()` only — no mean/std step,
     /// which is why this is 0/1 rather than the usual CLIP constants.
     static let mobileCLIPS2 = SearchModelSpec(
@@ -53,7 +68,7 @@ struct SearchModelSpec: Equatable {
         provenanceResource: "mobileclip-provenance",
         dimension: 512,
         imageSide: 256,
-        contextLength: CLIPTokenizer.contextLength,
+        contextLength: CLIPTokenizer.defaultContextLength,
         pixelMean: 0,
         pixelStd: 1,
         squashesAspectRatio: false,
@@ -82,14 +97,11 @@ struct SearchModelSpec: Equatable {
 
     /// Resolved once for the app's own bundle; every constant the rest of the
     /// app reads comes from here.
-    static let current = installed(in: .main) ?? .mobileCLIPS2
+    static let current = installed(in: .main) ?? .peCoreS16
 
-    /// The installed family, or nil when neither is complete. MobileCLIP wins
-    /// when both are present: it is the developed-against default, and a
-    /// deliberate switch means removing it.
+    /// The installed release family, or nil until all artifacts are present.
     static func installed(in bundle: Bundle) -> SearchModelSpec? {
-        if mobileCLIPS2.isComplete(in: bundle) { return mobileCLIPS2.resolvingProvenance(in: bundle) }
-        if sigLIP2.isComplete(in: bundle) { return sigLIP2.resolvingProvenance(in: bundle) }
+        if peCoreS16.isComplete(in: bundle) { return peCoreS16.resolvingProvenance(in: bundle) }
         return nil
     }
 
@@ -102,12 +114,12 @@ struct SearchModelSpec: Equatable {
     enum Role { case image, text }
 
     var tokenizerResourceName: String {
-        family == .mobileCLIPS2 ? "clip-vocab.json" : "siglip2-vocab.json"
+        family == .sigLIP2 ? "siglip2-vocab.json" : "clip-vocab.json"
     }
 
     func hasTokenizerResources(in bundle: Bundle) -> Bool {
         switch family {
-        case .mobileCLIPS2:
+        case .peCoreS16, .mobileCLIPS2:
             bundle.url(forResource: "clip-vocab", withExtension: "json") != nil
                 && bundle.url(forResource: "clip-merges", withExtension: "txt") != nil
         case .sigLIP2:

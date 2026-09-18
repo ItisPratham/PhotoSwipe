@@ -40,7 +40,7 @@ struct SearchView: View {
             ContentUnavailableView(
                 "Search model unavailable",
                 systemImage: "magnifyingglass",
-                description: Text("Install both local MobileCLIP S2 packages and their provenance file to enable research search.")
+                description: Text("Install both local PE-Core-S16-384 packages and their provenance file to enable search.")
             )
         case .consent:
             ContentUnavailableView {

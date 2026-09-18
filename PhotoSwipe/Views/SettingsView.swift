@@ -90,7 +90,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .task {
                 if let model = SearchModelSpec.installed(in: .main) {
-                    searchModelStatus = model.family == .mobileCLIPS2 ? "MobileCLIP S2" : "SigLIP 2"
+                    searchModelStatus = model.family == .peCoreS16 ? "PE-Core-S16-384" : "Unavailable"
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
