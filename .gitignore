@@ -44,6 +44,8 @@ Local.xcconfig
 *.ckpt
 __pycache__/
 PhotoSwipe/Resources/FaceEmbedding.mlpackage/
+PhotoSwipe/Resources/AuraFace.mlpackage/
+PhotoSwipe/Resources/auraface-provenance.json
 
 ## MobileCLIP S2 research-model conversion. Source and tokenizer files are
 ## tracked; everything scripts/convert_mobileclip.py writes (model weights,
@@ -55,6 +57,9 @@ PhotoSwipe/Resources/mobileclip-provenance.json
 PhotoSwipeTests/Fixtures/MobileCLIP/
 docs/mobileclip-provenance.json
 mobileclip_s2.pt
+PhotoSwipe/Resources/PECoreS16Image.mlpackage/
+PhotoSwipe/Resources/PECoreS16Text.mlpackage/
+PhotoSwipe/Resources/pe-core-s16-provenance.json
 
 ## SigLIP 2, the distributable alternative (CC-BY 4.0 weights). Same rule: the
 ## converter (scripts/convert_siglip2.py) and the Swift tokenizer are tracked,
