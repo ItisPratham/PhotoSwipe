@@ -23,31 +23,64 @@ actor SearchIndex {
     /// tail riding in behind one strong hit.
     /// ponytail: a starting value, not a measured one.
     static let topScoreMargin: Float = 0.06
+    /// How much of each row's neutral-prompt score to subtract. The scale is
+    /// preserved by adding the library mean back, so the model's absolute
+    /// floor still reads in raw units.
+    ///
+    /// Half, not all: at 1.0 on a 1306-photo library the correction helped
+    /// cake (0.296 raw → 0.305 adjusted) and cat (0.293 → 0.308) but hurt
+    /// flowers (0.306 → 0.284), tree (0.291 → 0.281) and beach (0.276 →
+    /// 0.257). The query is templated to "a photo of X", which shares most of
+    /// its tokens with the baseline "a photo", so subtracting the whole
+    /// baseline takes real signal with the bias.
+    /// ponytail: one weight for every query. Per-query weighting only if the
+    /// tile overlay shows this one failing in both directions at once.
+    static let baselineWeight: Float = 0.5
 
     private var identifiers: [String] = []
     private var matrix: [Float] = []
     private var loadedLibraryVersion: Int?
     private var loadedRevision: Int?
+    /// One sgemv per loaded matrix rather than per query: the neutral prompt
+    /// does not change while the process lives. Cleared everywhere the matrix
+    /// is rebuilt or dropped.
+    private var baselineVector: [Float]?
+    private var baselineRowScores: [Float]?
+
     func search(
         query: [Float],
         store: IndexStore,
         libraryVersion: Int,
         eligibleIdentifiers: Set<String>? = nil,
-        cutoff: Float = SearchIndex.defaultCutoff
+        cutoff: Float = SearchIndex.defaultCutoff,
+        baseline: [Float]? = nil
     ) async throws -> [SearchResult] {
         try Task.checkCancellation()
         try await loadIfNeeded(store: store, libraryVersion: libraryVersion)
         guard !identifiers.isEmpty, let query = Self.normalized(query) else { return [] }
 
         let scores = Self.scores(query: query, matrix: matrix, rows: identifiers.count)
+        let baselineScores = cachedBaselineScores(for: baseline)
         try Task.checkCancellation()
 
         return Self.rank(
             identifiers: identifiers,
             scores: scores,
             eligibleIdentifiers: eligibleIdentifiers,
-            cutoff: cutoff
+            cutoff: cutoff,
+            baseline: baselineScores
         )
+    }
+
+    /// nil whenever the caller has no baseline or it cannot be normalised —
+    /// search then runs on raw scores rather than failing.
+    private func cachedBaselineScores(for vector: [Float]?) -> [Float]? {
+        guard let vector = vector.flatMap(Self.normalized) else { return nil }
+        if baselineVector != vector || baselineRowScores?.count != identifiers.count {
+            baselineVector = vector
+            baselineRowScores = Self.scores(query: vector, matrix: matrix, rows: identifiers.count)
+        }
+        return baselineRowScores
     }
 
     /// One matrix-vector product against the whole library. Separate so the
@@ -67,10 +100,15 @@ actor SearchIndex {
         identifiers: [String],
         scores: [Float],
         eligibleIdentifiers: Set<String>? = nil,
-        cutoff: Float
+        cutoff: Float,
+        baseline: [Float]? = nil
     ) -> [SearchResult] {
+        // Every test below — the absolute floor, the margin, the sort, and the
+        // score each result carries — runs on the adjusted scores, which are
+        // on the same scale as the raw ones.
+        let adjusted = Self.adjusted(scores: scores, baseline: baseline)
         let restrictToEligible = eligibleIdentifiers != nil
-        let eligible = zip(identifiers, scores).filter { id, score in
+        let eligible = zip(identifiers, adjusted).filter { id, score in
             score.isFinite && score >= cutoff && (!restrictToEligible || eligibleIdentifiers!.contains(id))
         }
         // The margin is measured against the best row the user actually sees,
@@ -86,11 +124,35 @@ actor SearchIndex {
             .map { SearchResult(assetID: $0.0, score: $0.1) }
     }
 
+    /// Removes the per-image bias a CLIP image tower carries: some photos
+    /// score high against *any* text, and they are exactly the false
+    /// positives a query like "beach" fills up with. `baseline` is each row's
+    /// cosine against a neutral prompt; subtracting it and adding the library
+    /// mean of it back cancels the bias while leaving the result on the raw
+    /// cosine scale, so the measured absolute floor, the margin and the DEBUG
+    /// overlay all keep reading in the units they were tuned in.
+    static func adjusted(scores: [Float], baseline: [Float]?) -> [Float] {
+        guard let baseline, baseline.count == scores.count, !scores.isEmpty else { return scores }
+        var mean: Float = 0
+        vDSP_meanv(baseline, 1, &mean, vDSP_Length(baseline.count))
+        guard mean.isFinite else { return scores }
+        // scores - w * (baseline - mean), in two passes so nothing aliases.
+        var negatedMean = -mean
+        var centred = [Float](repeating: 0, count: baseline.count)
+        vDSP_vsadd(baseline, 1, &negatedMean, &centred, 1, vDSP_Length(baseline.count))
+        var weight = -baselineWeight
+        var output = [Float](repeating: 0, count: scores.count)
+        vDSP_vsma(centred, 1, &weight, scores, 1, &output, 1, vDSP_Length(scores.count))
+        return output
+    }
+
     func releaseMemory() {
         identifiers.removeAll(keepingCapacity: false)
         matrix.removeAll(keepingCapacity: false)
         loadedLibraryVersion = nil
         loadedRevision = nil
+        baselineVector = nil
+        baselineRowScores = nil
     }
 
     private func loadIfNeeded(store: IndexStore, libraryVersion: Int) async throws {
@@ -112,6 +174,9 @@ actor SearchIndex {
         matrix = nextMatrix
         loadedLibraryVersion = libraryVersion
         loadedRevision = revision
+        // The cached baseline scores belong to the matrix that just went away.
+        baselineVector = nil
+        baselineRowScores = nil
     }
 
     private static func normalized(_ vector: [Float]) -> [Float]? {

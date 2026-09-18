@@ -111,6 +111,11 @@ final class SearchEmbedder: @unchecked Sendable {
     /// keep embedding exactly the text they are given.
     /// ponytail: one template, not the usual 80-prompt ensemble. Average
     /// several prompts only if a single one measurably falls short.
+    /// The neutral end of the same template. Its per-row scores measure how
+    /// well a photo matches *any* text, which `SearchIndex` subtracts from
+    /// every query so that generically photogenic rows stop filling results.
+    static let baselinePrompt = "a photo"
+
     static func searchPrompt(for query: String) -> String {
         let words = query.split(whereSeparator: \.isWhitespace)
         guard (1...2).contains(words.count) else {

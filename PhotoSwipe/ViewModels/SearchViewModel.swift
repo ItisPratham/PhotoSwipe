@@ -56,6 +56,11 @@ final class SearchViewModel: ObservableObject {
     /// on the first query moves that wait off the query path — it is the same
     /// work either way, just started while the user is still typing.
     private var hasWarmedTextTower = false
+    /// Embedded once and kept: `SearchModelSpec.current` is a `static let`, so
+    /// the installed model cannot change under a running process and this can
+    /// never go stale. nil while it has not been embedded yet, or after a
+    /// failure — search then runs on raw scores instead of failing.
+    private var baselineVector: [Float]?
 
     init() {
         recentQueries = UserDefaults.standard.stringArray(forKey: Self.recentsKey) ?? []
@@ -84,7 +89,12 @@ final class SearchViewModel: ObservableObject {
         guard !hasWarmedTextTower, embedder.availability == .ready else { return }
         hasWarmedTextTower = true
         let embedder = self.embedder
-        Task.detached(priority: .utility) { _ = try? await embedder.textEmbedding(for: "photo") }
+        // The warm-up doubles as the one embedding of the neutral prompt every
+        // query's scores are corrected against.
+        Task.detached(priority: .utility) { [weak self] in
+            let vector = try? await embedder.textEmbedding(for: SearchEmbedder.baselinePrompt)
+            await MainActor.run { self?.baselineVector = vector }
+        }
     }
 
     /// Leaving the tab stops the scan, like the other scan screens. The grace
@@ -240,13 +250,20 @@ final class SearchViewModel: ObservableObject {
                 .map { Set($0.photoIDs) }
                 .dropFirst()
                 .reduce(Set(selectedPeople[0].photoIDs), { $0.intersection($1) })
+            // The warm-up usually has this already; a query that arrives first
+            // embeds it here, and a failure leaves the correction off rather
+            // than failing the search.
+            if baselineVector == nil {
+                baselineVector = try? await embedder.textEmbedding(for: SearchEmbedder.baselinePrompt)
+            }
             let found = try await SearchIndex.shared.search(
                 // Only the embedded text is templated; recents and the search
                 // field keep whatever the user typed.
                 query: try await embedder.textEmbedding(for: SearchEmbedder.searchPrompt(for: text)),
                 store: indexStore,
                 libraryVersion: service.libraryVersion,
-                eligibleIdentifiers: eligible
+                eligibleIdentifiers: eligible,
+                baseline: baselineVector
             )
             let photoByID = Dictionary(
                 (await service.fetchAssets(withIDs: Set(found.map(\.assetID)))).map { ($0.id, $0) },

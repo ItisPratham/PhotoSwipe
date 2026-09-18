@@ -49,4 +49,18 @@ final class SearchIndexTests: XCTestCase {
         )
         XCTAssertEqual(absolute.map(\.assetID), ["hit"])
     }
+
+    func testBaselineSubtractionDemotesGenericallyHighRows() {
+        // The first row scores higher against the query but also scores high
+        // against the neutral prompt — it is photogenic, not relevant.
+        let adjusted = SearchIndex.adjusted(scores: [0.34, 0.31], baseline: [0.30, 0.10])
+
+        XCTAssertLessThan(adjusted[0], adjusted[1])
+        // Re-adding the library mean keeps the raw scale: a row whose baseline
+        // is exactly average comes out at its raw score.
+        let average = SearchIndex.adjusted(scores: [0.34, 0.31], baseline: [0.2, 0.2])
+        XCTAssertEqual(average[0], 0.34, accuracy: 1e-6)
+        XCTAssertEqual(average[1], 0.31, accuracy: 1e-6)
+        XCTAssertEqual(SearchIndex.adjusted(scores: [0.34, 0.31], baseline: nil), [0.34, 0.31])
+    }
 }
