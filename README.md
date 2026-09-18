@@ -17,19 +17,10 @@ wrong along the way are in the handoff below and in `LEARNINGS.md`.
 ---
 
 > **License notice:** This project is **not licensed for reuse** (all rights
-> reserved). The bundled AdaFace IR-50 model is for **non-commercial research
-> use only**, so the app is **not for sale or App Store distribution** while it
-> ships. MobileCLIP S2, behind Search, is in the same position: its weights are
-> licensed for research and exclude product development, which makes a locally
-> converted Search build a research build rather than something you can hand
-> out.
->
-> Both have a documented way out. Faces can use OpenCV SFace (Apache-2.0
-> weights, `scripts/convert_sface.py`). Search can use SigLIP 2, whose
-> checkpoint page puts the software under Apache 2.0 and everything else,
-> weights included, under CC-BY 4.0 — commercial use is allowed there if you
-> credit the source and say the weights were changed, which a Core ML
-> conversion is. Both are described in `THIRD_PARTY_LICENSES.md`.
+> reserved). Optional release builds use PE-Core-S16-384 and AuraFace-v1,
+> published under Apache 2.0. Exact source revisions, checksums, conversions,
+> and AuraFace's unresolved training-data provenance are recorded in
+> `THIRD_PARTY_LICENSES.md` and generated provenance files.
 
 ---
 
@@ -56,12 +47,10 @@ reviewed-skipping, undo, marks, and batch delete behave identically everywhere.
 ## How it works
 
 Three things read your photos: duplicate detection, face clustering, and
-search. They share one walk of the library and one 256 px thumbnail per photo,
-and each writes its results as optional columns on a single index. That is why
-the app can do all three without scanning three times, and why adding search in
-v6 cost an embedding on a thumbnail that was already in memory rather than a
-new traversal. A scan computes only what is missing, so opting into a second
-feature later backfills the gap instead of starting over.
+search. Duplicate/category analysis keeps its 256 px PhotoKit image; PE-Core
+requests a separate 384 px source during the same index pass. Each writes its
+results as optional columns on a single index. A scan computes only what is
+missing, so opting into a second feature later backfills the gap.
 
 Everything runs on the phone. The models are Core ML, the maths is Accelerate,
 and nothing is uploaded.
@@ -136,41 +125,25 @@ and nothing is uploaded.
 ## Search
 
 Search is opt-in and stays on the phone. The embedding pass rides along with
-the scan that already runs for duplicates and categories, reusing the same
-256 px thumbnail, so your library never gets walked twice. Each photo ends up
-with one vector stored as another optional column on the duplicate index.
+the scan that already runs for duplicates and categories, and asks for the
+384 px source PE-Core needs while it is there. Each photo ends up with one
+vector stored as another optional column on the duplicate index.
 Typing runs the query through the text tower and ranks everything by cosine
 similarity in a single Accelerate matrix-vector product, keeping the top 200
 above a fixed cutoff.
 
-Model weights are not in the repository. MobileCLIP is the established search
-path; an experimental SigLIP 2 path has also been added:
+Model weights are not in the repository. Release search uses
+**PE-Core-S16-384**, converted into separate Float16 Core ML image and text
+towers by `scripts/convert_pe_core.py`.
 
-* **MobileCLIP S2** (`scripts/convert_mobileclip.py`) is what the app was
-  developed against. Its weights are research-only, so a build using it can't
-  be distributed.
-* **SigLIP 2** (`scripts/convert_siglip2.py`) is the permissively licensed
-  alternative, and it works: converted, tokenizer-verified on device, and
-  faster than MobileCLIP on a 14 Plus. It is not the default because its
-  results were noticeably worse on a real 30,000-photo library, at every
-  cutoff tried, and it costs 720 MB against 193 MB. Choose it when the
-  licence matters more than the ranking.
+PE-Core uses CLIP BPE with a 32-token context, squashes the full image to
+384×384, and normalizes RGB pixels with mean/std 0.5. Switching to its pinned
+fingerprint clears older search vectors before reindexing. If it is absent, the
+Search tab says the model isn't available. Everything else in the app carries
+on as usual.
 
-They are different models, not two names for the same thing: SigLIP 2 uses the
-Gemma SentencePiece tokenizer instead of CLIP's byte-pair encoding, squares the
-image off instead of cropping it, normalises pixels differently, and produces
-wider vectors. `SearchModelSpec` holds everything that differs and resolves it
-once from whichever packages are installed. Switching families changes the
-stored model fingerprint, which clears the search columns and reindexes, so
-vectors from two embedding spaces never get compared.
-
-Install neither and the Search tab says the model isn't available. Everything
-else in the app carries on as usual.
-
-When both complete model families are installed, MobileCLIP takes precedence.
-The optional compilation phase removes stale compiled models and metadata when
-their source artifacts are removed, so a model switch does not retain the old
-family in the app bundle.
+The optional compilation phase allowlists PE-Core and removes stale compiled
+research models so old weights cannot remain in a release bundle.
 
 ## Final V6 handoff
 
@@ -185,44 +158,19 @@ Validated on device: signed App Group access from both the app and the widget,
 widget rendering from the shared summary, and all three intents through
 Shortcuts and Siri.
 
-Search performance, measured with `PhotoSwipeTests/SearchPerformanceTests`
-against a 30,000-vector index. Run the class on a phone to reproduce it;
-Simulator timings mean nothing here, as the Mac has no Neural Engine.
+PE-Core search latency, memory, ranking quality, cutoff, and full-library scan
+time remain unvalidated on a physical device and real photo library. The
+existing performance test is a harness, not a claim about the new model.
 
-| Measurement | MobileCLIP, 14 Plus | MobileCLIP, 14 Pro | SigLIP 2, 14 Plus* |
+Historical v6 measurements for the retired models are kept for comparison:
+
+| Measurement | MobileCLIP, 14 Plus | MobileCLIP, 14 Pro | SigLIP 2, 14 Plus |
 | --- | --- | --- | --- |
 | Warm query, end to end | 35.9 ms | 15.6 ms | 22.6 ms |
-| Text query | 6.5 ms | 3.1 ms | 6.7 ms |
-| Ranking 30,000 vectors | 2.4 ms | 1.5 ms | 2.8 ms |
 | Image embedding, per photo | 26.1 ms | 11.7 ms | 22.2 ms |
-| Inference for 30,000 photos | ~13 min | ~6 min | ~11 min |
 | Cold load and first query | 8.3 s | 3.1 s | 7.0 s |
-| Process footprint, index and towers resident | 169.2 MB | 169.6 MB | 550.3 MB |
+| Process footprint | 169.2 MB | 169.6 MB | 550.3 MB |
 | Bundle cost | 193 MB | — | 720 MB |
-
-\* SigLIP 2 is faster on the same phone and permissively licensed, and it is
-not the default: its results were clearly worse on a real 30,000-photo library
-at every cutoff I tried. The conversion was ruled out as the cause — Float16
-preserves the reference's ranking, preprocessing matches each model's own, and
-the tokenizer passes parity on device. `LEARNINGS.md` has the rest.
-
-The 300 ms warm-query bar is asserted by the test, not just printed, so a
-regression fails the suite. Ranking is negligible; a query is almost entirely
-text inference. The resident index is 58.6 MB for 30,000 photos with
-MobileCLIP, 87.9 MB with SigLIP's wider vectors.
-
-What MobileCLIP adds to the app:
-
-| Artifact | Size |
-| --- | --- |
-| Image tower | 68 MB |
-| Text tower | 121 MB |
-| Tokenizer resources | 4.2 MB |
-
-The one soft spot is cold start: the text tower takes about 8.3 seconds on the
-A15 to load and compile for the Neural Engine. Opening the Search tab now
-starts that load in the background, so it overlaps whatever the user types
-instead of blocking the first query.
 
 Still unrecorded: the long scrollbar endurance run and the accessibility sweep.
 
@@ -285,7 +233,7 @@ The People feature uses an on-device face-embedding pipeline:
    5 landmark points.
 2. **Align** — a similarity transform (the canonical ArcFace/AdaFace template)
    warps each face to a 112×112 crop, eyes-level.
-3. **Embed** — AdaFace IR-50 (bundled CoreML model) produces a 512-d vector
+3. **Embed** — AuraFace-v1 (optional Core ML model) produces a 512-d vector
    for each face.
 4. **Cluster** — cosine-distance greedy clustering + centroid-merge groups
    faces by identity.
@@ -311,26 +259,15 @@ detected face, chosen by a capture-quality score.
 
 ### Producing the face model (one-time, owner action)
 
-The bundled CoreML model is produced from the AdaFace IR-50 PyTorch checkpoint:
+The Core ML model is produced from the pinned official AuraFace ONNX checkpoint:
 
 ```sh
-# Clone the AdaFace repo for net.py
-git clone https://github.com/mk-minchul/AdaFace ../AdaFace
-
-# Download adaface_ir50_ms1mv2.ckpt from the AdaFace model zoo (Google Drive)
-# and place it at the repo root.
-
-# Set up a Python env and convert
 python3 -m venv .venv && source .venv/bin/activate
-pip install torch coremltools numpy
-
-python scripts/convert_adaface.py \
-    --adaface-repo ../AdaFace \
-    --ckpt adaface_ir50_ms1mv2.ckpt \
-    --out PhotoSwipe/Resources/FaceEmbedding.mlpackage
+pip install torch coremltools numpy onnx onnx2torch onnxruntime huggingface_hub
+python scripts/convert_auraface.py
 ```
 
-Leave `FaceEmbedding.mlpackage` in `PhotoSwipe/Resources/`; the optional-model
+Leave `AuraFace.mlpackage` and its provenance in `PhotoSwipe/Resources/`; the optional-model
 build phase compiles it automatically. Do not add it to Sources again. Without it
 the People scan shows a "face model not installed" state — all other features
 work normally. The checkpoint, the ONNX alternative, and the converted package
@@ -338,13 +275,13 @@ are all git-ignored.
 
 ### Attribution
 
-The AdaFace code is MIT. The pretrained weights are non-commercial research
-only. Full terms in `THIRD_PARTY_LICENSES.md` and in-app under
-**Settings ▸ Acknowledgements**.
+AuraFace-v1 is published under Apache 2.0. Its model card does not fully document
+training-data provenance. Details are in `THIRD_PARTY_LICENSES.md` and in-app
+under **Settings ▸ Acknowledgements**.
 
 ## Requirements
 
-* Xcode 16 or later (developed against Xcode 26)
+* Xcode 16 or later (currently built with Xcode 27)
 * iOS 17.0 or later
 * A physical iPhone or iPad — the Simulator has no real photo library
 
@@ -376,8 +313,8 @@ is one edit.
   batched delete
 * AVFoundation / AVKit — video playback in the deck
 * Vision — face detection/landmarks (People) and feature prints (Duplicates)
-* Core ML — AdaFace IR-50 face embedding and, when installed, MobileCLIP S2 or
-  SigLIP 2 image/text embedding (fp16, on-device)
+* Core ML — AuraFace-v1 face embedding and PE-Core-S16-384 image/text embedding
+  (fp16, on-device)
 * Accelerate / vDSP — feature-print distances and cosine-similarity clustering
 * SwiftData — on-disk stores for the duplicate index and the face/people index
 
