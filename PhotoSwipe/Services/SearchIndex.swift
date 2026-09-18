@@ -16,6 +16,13 @@ actor SearchIndex {
     /// everything above the floor shows at once.
     static var defaultCutoff: Float { SearchEmbedder.spec.cutoff }
     static let resultLimit = 200
+    /// How far below the best result a row may score and still be shown. An
+    /// absolute floor cannot separate on its own — every query shifts the
+    /// whole library's score distribution, so a query the library has nothing
+    /// for still leaves rows above the model floor. This is what stops a long
+    /// tail riding in behind one strong hit.
+    /// ponytail: a starting value, not a measured one.
+    static let topScoreMargin: Float = 0.06
 
     private var identifiers: [String] = []
     private var matrix: [Float] = []
@@ -63,10 +70,15 @@ actor SearchIndex {
         cutoff: Float
     ) -> [SearchResult] {
         let restrictToEligible = eligibleIdentifiers != nil
-        return zip(identifiers, scores)
-            .filter { id, score in
-                score.isFinite && score >= cutoff && (!restrictToEligible || eligibleIdentifiers!.contains(id))
-            }
+        let eligible = zip(identifiers, scores).filter { id, score in
+            score.isFinite && score >= cutoff && (!restrictToEligible || eligibleIdentifiers!.contains(id))
+        }
+        // The margin is measured against the best row the user actually sees,
+        // so a person filter narrows the window to what it admits.
+        let top = eligible.max(by: { $0.1 < $1.1 })?.1
+        let floor = top.map { max(cutoff, $0 - Self.topScoreMargin) } ?? cutoff
+        return eligible
+            .filter { $0.1 >= floor }
             .sorted {
                 $0.1 == $1.1 ? $0.0 < $1.0 : $0.1 > $1.1
             }
