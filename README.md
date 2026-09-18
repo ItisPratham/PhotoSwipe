@@ -129,8 +129,30 @@ the scan that already runs for duplicates and categories, and asks for the
 384 px source PE-Core needs while it is there. Each photo ends up with one
 vector stored as another optional column on the duplicate index.
 Typing runs the query through the text tower and ranks everything by cosine
-similarity in a single Accelerate matrix-vector product, keeping the top 200
-above a fixed cutoff.
+similarity in a single Accelerate matrix-vector product.
+
+Results come from two paths, merged into one ranked list. A query of one or
+two words that names something in Apple Vision's label taxonomy — "beach",
+"wedding", "birthday cake" — first collects the photos the scan already
+labelled with it; those are ranked among themselves by the model and shown
+first, with no score floor, because the label has already vouched for them.
+Everything else is the model's own ranking, filtered by a measured cosine
+floor and a margin below the best match, and de-duplicated against the first
+group. A divider separates the two when both are present. A query that
+names nothing in the taxonomy, or that runs longer than two words, is answered
+by the model alone exactly as before.
+
+Short queries are embedded as "a photo of X", because CLIP text towers are
+trained on captions rather than bare nouns. Every score then has the photo's
+score against a neutral "a photo" partly subtracted, which pushes down the
+images that match any text at all.
+
+The labels come from `VNClassifyImageRequest`, which the scan has always run
+for Categories. Vision is an OS framework and bundles no model of its own.
+Storing those labels for search recall rather than category precision changed
+the storage rule, so the first scan after upgrading re-runs the labelling pass
+once over the whole library; Categories is empty until it finishes and then
+returns unchanged.
 
 Model weights are not in the repository. Release search uses
 **PE-Core-S16-384**, converted into separate Float16 Core ML image and text
@@ -192,6 +214,7 @@ V6 is closed. Nothing follows it.
 | 5.2 | Categories, On this day, merge suggestions, Also with |
 | 6.0 | Search, fast scrollbar |
 | 6.1 | Widget, App Intents, deep links, streaks |
+| 6.2 | PE-Core search model, AuraFace faces, label-first search |
 
 ## Why deletion is batched
 
