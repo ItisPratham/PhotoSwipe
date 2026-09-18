@@ -60,7 +60,8 @@ actor SearchIndex {
         libraryVersion: Int,
         eligibleIdentifiers: Set<String>? = nil,
         cutoff: Float = SearchIndex.defaultCutoff,
-        baseline: [Float]? = nil
+        baseline: [Float]? = nil,
+        applyMargin: Bool = true
     ) async throws -> [SearchResult] {
         try Task.checkCancellation()
         try await loadIfNeeded(store: store, libraryVersion: libraryVersion)
@@ -75,7 +76,8 @@ actor SearchIndex {
             scores: scores,
             eligibleIdentifiers: eligibleIdentifiers,
             cutoff: cutoff,
-            baseline: baselineScores
+            baseline: baselineScores,
+            applyMargin: applyMargin
         )
     }
 
@@ -108,7 +110,8 @@ actor SearchIndex {
         scores: [Float],
         eligibleIdentifiers: Set<String>? = nil,
         cutoff: Float,
-        baseline: [Float]? = nil
+        baseline: [Float]? = nil,
+        applyMargin: Bool = true
     ) -> [SearchResult] {
         // Every test below — the absolute floor, the margin, the sort, and the
         // score each result carries — runs on the adjusted scores, which are
@@ -121,7 +124,7 @@ actor SearchIndex {
         // The margin is measured against the best row the user actually sees,
         // so a person filter narrows the window to what it admits.
         let top = eligible.max(by: { $0.1 < $1.1 })?.1
-        let marginFloor = top.map { $0 - Self.topScoreMargin }
+        let marginFloor = applyMargin ? top.map { $0 - Self.topScoreMargin } : nil
         let floor = marginFloor.map { max(cutoff, $0) } ?? cutoff
         let results = eligible
             .filter { $0.1 >= floor }
@@ -133,6 +136,8 @@ actor SearchIndex {
         #if DEBUG
         Self.printDiagnostics(
             rows: identifiers.count,
+            // The label pass is the one that runs with both tests off.
+            pass: applyMargin ? "model" : "labels",
             rawTop: scores.filter(\.isFinite).max(),
             adjustedTop: adjusted.filter(\.isFinite).max(),
             cutoff: cutoff,
@@ -142,6 +147,15 @@ actor SearchIndex {
         )
         #endif
         return results
+    }
+
+    /// Label matches first, then whatever the model found that the labels did
+    /// not, with one shared limit. Pure so the ordering is testable without a
+    /// store or a model.
+    static func merge(labelMatches: [SearchResult], modelMatches: [SearchResult],
+                      limit: Int = SearchIndex.resultLimit) -> [SearchResult] {
+        let labelled = Set(labelMatches.map(\.assetID))
+        return Array((labelMatches + modelMatches.filter { !labelled.contains($0.assetID) }).prefix(limit))
     }
 
     /// Removes the per-image bias a CLIP image tower carries: some photos
@@ -174,12 +188,12 @@ actor SearchIndex {
     /// searched for.
     /// ponytail: `print`, not a logging framework — it leaves with the overlay
     /// once the constants are settled.
-    ///
     /// `aboveAbsolute` is the count across the whole library, which is what
     /// says whether the absolute floor is set too low: a query returning a
     /// hundred rows above it has a floor problem, not a margin problem.
     private static func printDiagnostics(
         rows: Int,
+        pass: String,
         rawTop: Float?,
         adjustedTop: Float?,
         cutoff: Float,
@@ -188,8 +202,9 @@ actor SearchIndex {
         kept: Int
     ) {
         func show(_ value: Float?) -> String { value.map { String(format: "%.3f", $0) } ?? "n/a" }
-        print("[search] rows=\(rows) rawTop=\(show(rawTop)) adjustedTop=\(show(adjustedTop)) "
-            + "floor(absolute)=\(show(cutoff)) aboveAbsolute=\(aboveAbsolute) "
+        let absolute = cutoff > -.greatestFiniteMagnitude ? show(cutoff) : "off"
+        print("[search] pass=\(pass) rows=\(rows) rawTop=\(show(rawTop)) adjustedTop=\(show(adjustedTop)) "
+            + "floor(absolute)=\(absolute) aboveAbsolute=\(aboveAbsolute) "
             + "floor(top-margin)=\(show(marginFloor)) kept=\(kept)")
     }
     #endif

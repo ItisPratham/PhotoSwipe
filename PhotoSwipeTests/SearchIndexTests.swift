@@ -50,21 +50,74 @@ final class SearchIndexTests: XCTestCase {
         XCTAssertEqual(absolute.map(\.assetID), ["hit"])
     }
 
-    func testBaselineSubtractionDemotesGenericallyHighRows() {
-        // The first row scores higher against the query but also scores high
-        // against the neutral prompt — it is photogenic, not relevant.
-        let adjusted = SearchIndex.adjusted(scores: [0.34, 0.31], baseline: [0.30, 0.10])
+    // MARK: - Vision label path
 
-        XCTAssertLessThan(adjusted[0], adjusted[1])
-        // Re-adding the library mean keeps the raw scale: a row whose baseline
-        // is exactly average comes out at its raw score.
-        let average = SearchIndex.adjusted(scores: [0.34, 0.31], baseline: [0.2, 0.2])
-        XCTAssertEqual(average[0], 0.34, accuracy: 1e-6)
-        XCTAssertEqual(average[1], 0.31, accuracy: 1e-6)
-        XCTAssertEqual(SearchIndex.adjusted(scores: [0.34, 0.31], baseline: nil), [0.34, 0.31])
+    /// A small stand-in taxonomy; the real one is 1303 identifiers.
+    private let taxonomy: Set<String> = [
+        "beach", "sand_beach", "outdoor", "cake", "birthday_cake", "dog", "prairie_dog",
+        "wedding", "flower", "cat_food",
+    ]
+
+    func testQueryMapsToLabelIdentifiers() {
+        let match = { CategorySignals.labelIdentifiers(matching: $0, in: self.taxonomy) }
+        // Exact, and any `_`-separated component of a compound identifier.
+        XCTAssertEqual(match("beach"), ["beach", "sand_beach"])
+        // Naive plural, both directions of the component rule.
+        XCTAssertEqual(match("beaches"), ["beach", "sand_beach"])
+        XCTAssertEqual(match("Cakes"), ["cake", "birthday_cake"])
+        // Two words also try the joined identifier.
+        XCTAssertEqual(match("birthday cake"), ["birthday_cake", "cake"])
+        XCTAssertEqual(match("ocean"), [])
+        // Three words or more are a description, which is the model's job.
+        XCTAssertEqual(match("dog on the beach"), [])
+        XCTAssertEqual(match("   "), [])
+        // ponytail's known ceiling, asserted so it is a decision and not a
+        // surprise: a bare component matches its compounds too.
+        XCTAssertEqual(match("dog"), ["dog", "prairie_dog"])
     }
 
-    // MARK: - Stored Vision labels
+    func testLabelMatchesCollectBestConfidenceAndRespectThePersonFilter() {
+        let signals = [
+            Self.signals("a", labels: [("beach", 0.4), ("sand_beach", 0.8)]),
+            Self.signals("b", labels: [("beach", 0.6)]),
+            Self.signals("c", labels: [("outdoor", 0.9)]),
+        ]
+        let identifiers: Set<String> = ["beach", "sand_beach"]
+
+        XCTAssertEqual(CategorySignals.labelMatches(in: signals, identifiers: identifiers, eligible: nil),
+                       ["a": 0.8, "b": 0.6])
+        XCTAssertEqual(CategorySignals.labelMatches(in: signals, identifiers: identifiers, eligible: ["b", "c"]),
+                       ["b": 0.6])
+        XCTAssertEqual(CategorySignals.labelMatches(in: signals, identifiers: [], eligible: nil), [:])
+    }
+
+    func testLabelPassKeepsEveryRowRegardlessOfFloorAndMargin() {
+        // Inside a label-restricted set the labels have already vouched for
+        // the rows, so neither the absolute floor nor the margin may drop
+        // them — 0.02 here stands in for a correct background-object match.
+        let results = SearchIndex.rank(
+            identifiers: ["a", "b", "c"],
+            scores: [0.31, 0.12, 0.02],
+            cutoff: -.greatestFiniteMagnitude,
+            applyMargin: false
+        )
+
+        XCTAssertEqual(results.map(\.assetID), ["a", "b", "c"])
+    }
+
+    func testMergePutsLabelMatchesFirstAndDeduplicates() {
+        let label = [SearchResult(assetID: "a", score: 0.12), SearchResult(assetID: "b", score: 0.09)]
+        let model = [SearchResult(assetID: "c", score: 0.40), SearchResult(assetID: "a", score: 0.12)]
+
+        let merged = SearchIndex.merge(labelMatches: label, modelMatches: model)
+
+        // Label matches lead even though "c" scores far higher, and "a" is
+        // not repeated in the model section.
+        XCTAssertEqual(merged.map(\.assetID), ["a", "b", "c"])
+        XCTAssertEqual(SearchIndex.merge(labelMatches: label, modelMatches: model, limit: 2).map(\.assetID),
+                       ["a", "b"])
+        XCTAssertEqual(SearchIndex.merge(labelMatches: [], modelMatches: model).map(\.assetID), ["c", "a"])
+    }
 
     func testLooseLabelsDoNotReachTheCategoryRules() {
         // "cat" at 0.9 would put this in Pets, but it only passed the wider
@@ -101,5 +154,19 @@ final class SearchIndexTests: XCTestCase {
                 ?? labels.map { CategorySignals.Label(identifier: $0.0, confidence: $0.1, forCategories: true) },
             textCoverage: nil, sharpness: nil, isUtility: nil, hasAnimal: nil, isScreenshot: false
         )
+    }
+
+    func testBaselineSubtractionDemotesGenericallyHighRows() {
+        // The first row scores higher against the query but also scores high
+        // against the neutral prompt — it is photogenic, not relevant.
+        let adjusted = SearchIndex.adjusted(scores: [0.34, 0.31], baseline: [0.30, 0.10])
+
+        XCTAssertLessThan(adjusted[0], adjusted[1])
+        // Re-adding the library mean keeps the raw scale: a row whose baseline
+        // is exactly average comes out at its raw score.
+        let average = SearchIndex.adjusted(scores: [0.34, 0.31], baseline: [0.2, 0.2])
+        XCTAssertEqual(average[0], 0.34, accuracy: 1e-6)
+        XCTAssertEqual(average[1], 0.31, accuracy: 1e-6)
+        XCTAssertEqual(SearchIndex.adjusted(scores: [0.34, 0.31], baseline: nil), [0.34, 0.31])
     }
 }

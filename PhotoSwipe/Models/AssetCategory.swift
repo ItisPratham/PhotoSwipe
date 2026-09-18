@@ -73,6 +73,67 @@ struct CategorySignals: Sendable, Hashable {
                          forCategories: parts.count < 3 || parts[2] != "0")
         }
     }
+
+    /// Vision identifiers a typed query should look for, from the taxonomy
+    /// `supported` lists. Matches the whole identifier, any `_`-separated
+    /// component of it, a naively de-pluralised form of either, and for a
+    /// two-word query the words joined with `_` ("birthday cake" →
+    /// `birthday_cake`). Queries of three words or more get nothing: they are
+    /// descriptions, which is the model's job.
+    /// ponytail: component matching is naive, so "dog" also matches
+    /// `prairie_dog` and "cat" matches `cat_food`. The upgrade is the
+    /// taxonomy's own parent/child graph rather than string parts — worth it
+    /// only if the wrong-component matches show up in real use.
+    static func labelIdentifiers(matching query: String, in supported: Set<String>) -> Set<String> {
+        let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        guard (1...2).contains(words.count) else { return [] }
+        var terms = Set(words.map(singular))
+        terms.formUnion(words)
+        if words.count == 2 {
+            terms.insert(words.joined(separator: "_"))
+            terms.insert(singular(words.joined(separator: "_")))
+        }
+        return supported.filter { identifier in
+            terms.contains(identifier)
+                || identifier.split(separator: "_").contains { terms.contains(singular(String($0))) }
+        }
+    }
+
+    /// "beaches" → "beach", but "cakes" → "cake": the "es" ending only comes
+    /// off when the stem is one of the sounds that needs it, otherwise a bare
+    /// "s" does.
+    private static func singular(_ word: String) -> String {
+        if word.hasSuffix("es"), word.count > 3,
+           let stem = word.dropLast(2).last, "sxzh".contains(stem) {
+            return String(word.dropLast(2))
+        }
+        if word.hasSuffix("s"), word.count > 2 { return String(word.dropLast()) }
+        return word
+    }
+
+    /// Asset identifiers carrying any of `identifiers`, with the best
+    /// confidence for each, narrowed to `eligible` when a person filter is on.
+    ///
+    /// There is deliberately no minimum confidence here. Measured on device,
+    /// correct matches for a thing in the background (trees, flowers) carry
+    /// label confidences as low as 0.01-0.02, while the one known wrong match
+    /// — a cat carrying `dog` — sat at 0.21. The bands are inverted, so any
+    /// bar that removes the wrong one removes a large share of the right ones.
+    /// Membership is Apple's high-recall filter at scan time; ordering within
+    /// the section is the model score.
+    static func labelMatches(
+        in signals: [CategorySignals],
+        identifiers: Set<String>,
+        eligible: Set<String>?
+    ) -> [String: Float] {
+        guard !identifiers.isEmpty else { return [:] }
+        var matches: [String: Float] = [:]
+        for signal in signals where eligible?.contains(signal.localIdentifier) != false {
+            guard let best = signal.bestConfidence(among: identifiers) else { continue }
+            matches[signal.localIdentifier] = best
+        }
+        return matches
+    }
 }
 
 /// The Browse "Categories" entries. Each is a rule over `CategorySignals`;

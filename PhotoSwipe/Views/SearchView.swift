@@ -131,33 +131,70 @@ struct SearchView: View {
                         .buttonStyle(.plain)
                         .padding(.horizontal, Theme.Spacing.screenMargin)
                     }
-                    LazyVGrid(columns: columns, spacing: 4) {
-                        ForEach(Array(viewModel.assets.enumerated()), id: \.element.id) { index, asset in
-                            Button { inspectedAsset = asset } label: {
-                                Thumbnail(asset: asset, service: service, decision: store.decision(for: asset.id))
-                                    .overlay(alignment: .bottomLeading) { debugScore(for: asset) }
-                            }
-                            .buttonStyle(.plain)
-                            .onAppear { prefetcher.cellAppeared(index) }
-                            .onDisappear { prefetcher.cellDisappeared(index) }
-                        }
+                    // One grid in the merged order — Vision's label matches,
+                    // then the model's — with a break between them only when
+                    // there are both of them to separate.
+                    let labelled = viewModel.assets.filter { viewModel.labelMatches[$0.id] != nil }
+                    let modelled = viewModel.assets.filter { viewModel.labelMatches[$0.id] == nil }
+                    if !labelled.isEmpty { grid(labelled, offset: 0) }
+                    if !labelled.isEmpty, !modelled.isEmpty {
+                        resultsDivider(labelCount: labelled.count, modelCount: modelled.count)
                     }
-                    .padding(.horizontal, 12)
+                    if !modelled.isEmpty { grid(modelled, offset: labelled.count) }
                 }
             }
             .padding(.top, 12)
         }
     }
 
-    /// Debug builds print each tile's cosine score, so the absolute floor and
-    /// the top-score margin can be read off a real library.
+    /// `offset` keeps the prefetcher's cell indices continuous across the two
+    /// sections, which is what it counts.
+    private func grid(_ assets: [PhotoAsset], offset: Int) -> some View {
+        LazyVGrid(columns: columns, spacing: 4) {
+            ForEach(Array(assets.enumerated()), id: \.element.id) { index, asset in
+                Button { inspectedAsset = asset } label: {
+                    Thumbnail(asset: asset, service: service, decision: store.decision(for: asset.id))
+                        .overlay(alignment: .bottomLeading) { debugScore(for: asset) }
+                }
+                .buttonStyle(.plain)
+                .onAppear { prefetcher.cellAppeared(offset + index) }
+                .onDisappear { prefetcher.cellDisappeared(offset + index) }
+            }
+        }
+        .padding(.horizontal, 12)
+    }
+
+    /// The quiet break between the two halves of the merged order. Release
+    /// builds get the rule on its own; debug builds label it with the counts
+    /// and the Vision identifiers the query mapped to, which is what the
+    /// label matching is still tuned against.
+    private func resultsDivider(labelCount: Int, modelCount: Int) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            #if DEBUG
+            Text("\(labelCount) label · \(modelCount) model"
+                 + (viewModel.matchedLabels.isEmpty ? "" : " · " + viewModel.matchedLabels.joined(separator: ", ")))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            #endif
+            Divider()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Theme.Spacing.screenMargin)
+        .padding(.vertical, 4)
+    }
+
+    /// Debug builds print each tile's cosine score, so the adaptive cutoff's
+    /// sigma count and top-score margin can be read off a real library.
     /// ponytail: linear lookup per tile and no caching — at most 200 results,
     /// and the whole overlay comes out once the two constants are settled.
     @ViewBuilder
     private func debugScore(for asset: PhotoAsset) -> some View {
         #if DEBUG
         if let score = viewModel.results.first(where: { $0.assetID == asset.id })?.score {
-            Text(String(format: "%.3f", score))
+            // "L0.87 · 0.281" on a label match: the label confidence first, so
+            // a minimum for it can be picked later from real numbers.
+            Text((viewModel.labelMatches[asset.id].map { String(format: "L%.2f · ", $0) } ?? "")
+                 + String(format: "%.3f", score))
                 .font(.caption2)
                 .monospacedDigit()
                 .foregroundStyle(.white)

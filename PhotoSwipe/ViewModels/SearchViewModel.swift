@@ -21,6 +21,11 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var phase: Phase
     @Published private(set) var results: [SearchResult] = []
     @Published private(set) var assets: [PhotoAsset] = []
+    /// Assets that carry a Vision label matching the query, and how strongly.
+    /// They lead `results`; everything else came from the model alone.
+    @Published private(set) var labelMatches: [String: Float] = [:]
+    /// The Vision identifiers the query mapped to, for the testing header.
+    @Published private(set) var matchedLabels: [String] = []
     @Published private(set) var processed = 0
     @Published private(set) var total = 0
     @Published private(set) var recentQueries: [String]
@@ -145,6 +150,8 @@ final class SearchViewModel: ObservableObject {
         guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             results = []
             assets = []
+            labelMatches = [:]
+            matchedLabels = []
             isSearching = false
             return
         }
@@ -260,15 +267,45 @@ final class SearchViewModel: ObservableObject {
             if baselineVector == nil {
                 baselineVector = try? await embedder.textEmbedding(for: SearchEmbedder.baselinePrompt)
             }
-            let found = try await SearchIndex.shared.search(
-                // Only the embedded text is templated; recents and the search
-                // field keep whatever the user typed.
-                query: try await embedder.textEmbedding(for: SearchEmbedder.searchPrompt(for: text)),
+            // Only the embedded text is templated; recents and the search
+            // field keep whatever the user typed.
+            let vector = try await embedder.textEmbedding(for: SearchEmbedder.searchPrompt(for: text))
+            let labels = CategorySignals.labelIdentifiers(
+                matching: text, in: IndexVisionProcessor.supportedLabelIdentifiers
+            )
+            // ponytail: reads every categorized row per query to find the ones
+            // carrying the label. Fine at library scale (one column-limited
+            // fetch); a labels-to-assets index only if it shows up in a trace.
+            let signals = labels.isEmpty ? [] : try await indexStore.categorySignals(screenshotIDs: [])
+            let labelled = CategorySignals.labelMatches(in: signals, identifiers: labels, eligible: eligible)
+            // Inside a set the labels already vouched for, the cosine floor is
+            // not separating anything — it only throws away correct photos the
+            // model happens to score low. Rank them, do not filter them.
+            let labelResults = labelled.isEmpty ? [] : try await SearchIndex.shared.search(
+                query: vector,
+                store: indexStore,
+                libraryVersion: service.libraryVersion,
+                eligibleIdentifiers: Set(labelled.keys),
+                cutoff: -.greatestFiniteMagnitude,
+                baseline: baselineVector,
+                applyMargin: false
+            )
+            let modelResults = try await SearchIndex.shared.search(
+                query: vector,
                 store: indexStore,
                 libraryVersion: service.libraryVersion,
                 eligibleIdentifiers: eligible,
                 baseline: baselineVector
             )
+            let found = SearchIndex.merge(labelMatches: labelResults, modelMatches: modelResults)
+            #if DEBUG
+            print("[search/labels] identifiers=\(labels.count) \(labels.sorted().prefix(8).joined(separator: ",")) "
+                + "labelAssets=\(labelled.count) labelResults=\(labelResults.count) "
+                + "modelResults=\(found.count - min(labelResults.count, found.count)) "
+                // Not fetched when the query maps to nothing, and not worth a
+                // fetch just to fill in.
+                + "rowsWithLabels=\(labels.isEmpty ? "n/a" : String(signals.count { !$0.labels.isEmpty }))")
+            #endif
             let photoByID = Dictionary(
                 (await service.fetchAssets(withIDs: Set(found.map(\.assetID)))).map { ($0.id, $0) },
                 uniquingKeysWith: { first, _ in first }
@@ -276,6 +313,8 @@ final class SearchViewModel: ObservableObject {
             guard generation == self.generation, text == query.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
             results = found
             assets = found.compactMap { photoByID[$0.assetID] }
+            labelMatches = labelled
+            matchedLabels = labels.sorted()
         } catch is CancellationError {
             return
         } catch {
