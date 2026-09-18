@@ -24,6 +24,15 @@ final class SearchEmbedderTests: XCTestCase {
         XCTAssertEqual(SearchEmbedder.decodeFloat16(data)?.prefix(2), [1.25, -0.5])
     }
 
+    func testSearchPromptWrapsOnlyOneAndTwoWordQueries() {
+        XCTAssertEqual(SearchEmbedder.searchPrompt(for: "beach"), "a photo of beach")
+        XCTAssertEqual(SearchEmbedder.searchPrompt(for: "birthday cake"), "a photo of birthday cake")
+        XCTAssertEqual(SearchEmbedder.searchPrompt(for: "dog on the beach"), "dog on the beach")
+        XCTAssertEqual(SearchEmbedder.searchPrompt(for: "  sunset "), "a photo of sunset")
+        XCTAssertEqual(SearchEmbedder.searchPrompt(for: " birthday   cake "), "a photo of birthday cake")
+        XCTAssertEqual(SearchEmbedder.searchPrompt(for: "   "), "")
+    }
+
     func testEmbeddingStorageRejectsMalformedPayload() {
         XCTAssertNil(SearchEmbedder.decodeFloat16(Data(repeating: 0, count: 12)))
     }

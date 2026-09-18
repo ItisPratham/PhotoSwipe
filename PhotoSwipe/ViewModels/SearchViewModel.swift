@@ -241,7 +241,9 @@ final class SearchViewModel: ObservableObject {
                 .dropFirst()
                 .reduce(Set(selectedPeople[0].photoIDs), { $0.intersection($1) })
             let found = try await SearchIndex.shared.search(
-                query: try await embedder.textEmbedding(for: text),
+                // Only the embedded text is templated; recents and the search
+                // field keep whatever the user typed.
+                query: try await embedder.textEmbedding(for: SearchEmbedder.searchPrompt(for: text)),
                 store: indexStore,
                 libraryVersion: service.libraryVersion,
                 eligibleIdentifiers: eligible

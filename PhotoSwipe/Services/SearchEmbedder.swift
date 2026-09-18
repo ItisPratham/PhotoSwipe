@@ -103,6 +103,22 @@ final class SearchEmbedder: @unchecked Sendable {
         return vector
     }
 
+    /// CLIP-family text towers are trained on captions, not on bare nouns, so
+    /// "beach" lands in a much vaguer part of the space than "a photo of
+    /// beach" does. Queries of three words or more already read like a caption
+    /// and go through untouched. Applied at the search call site rather than
+    /// inside `textEmbedding(for:)`, so the parity tests and the tower warm-up
+    /// keep embedding exactly the text they are given.
+    /// ponytail: one template, not the usual 80-prompt ensemble. Average
+    /// several prompts only if a single one measurably falls short.
+    static func searchPrompt(for query: String) -> String {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        guard (1...2).contains(words.count) else {
+            return query.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return "a photo of \(words.joined(separator: " "))"
+    }
+
     static func float16Data(for vector: [Float]) throws -> Data {
         guard vector.count == dimension, dimension > 0 else { throw Error.invalidEmbedding }
         var output = Data(capacity: embeddingByteCount)
