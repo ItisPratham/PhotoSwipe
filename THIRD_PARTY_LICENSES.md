@@ -7,6 +7,10 @@ for People. The MobileCLIP, SigLIP 2, AdaFace, and SFace notes below remain as
 historical conversion documentation; the build phase removes their compiled
 artifacts rather than copying them into the app.
 
+Label-based search matching uses `VNClassifyImageRequest` from Apple's Vision
+framework, which ships with the OS. No model or taxonomy is bundled or
+redistributed for it, so it needs no third-party entry below.
+
 ## PE-Core-S16-384
 
 **Original project:** [facebookresearch/perception_models](https://github.com/facebookresearch/perception_models)
@@ -34,12 +38,18 @@ does not give detailed dataset provenance. The published Apache-2.0 license is
 recorded here; this project does not claim independent legal certification of
 the training data.
 
-## AdaFace IR-50
+## AdaFace IR-50 (retired — no longer bundled)
+
+**Superseded by AuraFace-v1.** `FaceEmbedder` loads `AuraFace` only, and the
+build phase deletes any stale `FaceEmbedding.mlmodelc` from the app bundle, so
+these weights and the research-only restriction they carried no longer reach a
+build. The section is kept because the restriction still applies to anyone who
+reintroduces them.
 
 **Source:** https://github.com/mk-minchul/AdaFace  
-**Used for:** On-device face embedding (detect → align → embed pipeline) in the People feature.  
+**Was used for:** On-device face embedding (detect → align → embed pipeline) in the People feature.  
 **Conversion:** PyTorch checkpoint converted to Core ML at fp16 via `scripts/convert_adaface.py`.  
-**Bundled asset:** `PhotoSwipe/Resources/FaceEmbedding.mlpackage`
+**Former asset:** `PhotoSwipe/Resources/FaceEmbedding.mlpackage`
 
 ### Code License (MIT)
 
@@ -71,17 +81,14 @@ THE SOFTWARE.
 
 ### Pretrained Weights — NON-COMMERCIAL Research Use Only
 
-> **The pretrained weights bundled with this app are for non-commercial research
-> use only.** They were trained on the MS1MV2 dataset and are distributed by the
-> AdaFace authors under a research-only license that **does not permit commercial
-> use or App Store distribution**.
+> **These pretrained weights are for non-commercial research use only.** They
+> were trained on the MS1MV2 dataset and are distributed by the AdaFace authors
+> under a research-only license that **does not permit commercial use or App
+> Store distribution**.
 >
-> Bundling these weights therefore forecloses selling or distributing PhotoSwipe
-> commercially. See also the note in `README.md`.
->
-> To ship a commercial build, replace the bundled model with a commercially
-> licensed alternative (e.g. OpenCV SFace — Apache-2.0 weights — via
-> `scripts/convert_sface.py`).
+> Bundling them would therefore foreclose selling or distributing PhotoSwipe
+> commercially. Release builds do not bundle them: People runs on AuraFace-v1,
+> whose weights are Apache-2.0.
 
 ---
 
