@@ -16,12 +16,19 @@ actor SearchIndex {
     /// everything above the floor shows at once.
     static var defaultCutoff: Float { SearchEmbedder.spec.cutoff }
     static let resultLimit = 200
-    /// How far below the best result a row may score and still be shown. An
-    /// absolute floor cannot separate on its own — every query shifts the
-    /// whole library's score distribution, so a query the library has nothing
-    /// for still leaves rows above the model floor. This is what stops a long
-    /// tail riding in behind one strong hit.
-    /// ponytail: a starting value, not a measured one.
+    /// How far below the best result a row may score and still be shown. This
+    /// is what stops a long tail riding in behind one strong hit, and it is
+    /// the only per-query test left.
+    /// ponytail: starting value, tune on a real library with the DEBUG score
+    /// overlay and the diagnostics line below.
+    ///
+    /// A per-query statistical floor (median + k·MAD over the whole library)
+    /// was tried here and removed: measured on a real 1306-photo library,
+    /// "wedding" scored rawTop 0.304 / adjustedTop 0.292 against median 0.235
+    /// and robust sigma 0.030 — a personal library is a continuum of
+    /// semi-related photos, not two modes. Any k ≥ ~1.9 puts the floor above
+    /// the best score and returns nothing; any k ≤ ~1.2 falls under the
+    /// measured 0.27 absolute floor and does nothing. There is no useful k.
     static let topScoreMargin: Float = 0.06
     /// How much of each row's neutral-prompt score to subtract. The scale is
     /// preserved by adding the library mean back, so the model's absolute

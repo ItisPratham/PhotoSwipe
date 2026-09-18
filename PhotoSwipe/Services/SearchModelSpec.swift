@@ -55,8 +55,12 @@ struct SearchModelSpec: Equatable {
         pixelMean: 0.5,
         pixelStd: 0.5,
         squashesAspectRatio: true,
-        // Conservative until tuned against a real photo library.
-        cutoff: 0.15
+        // Measured on the owner's library with the DEBUG score overlay:
+        // correct hits ran 0.269-0.336 (sunset, cake, cat), wrong ones
+        // 0.234-0.281 (beach, dog, stray cats). The bands overlap by about
+        // 0.01, so this sits at the bottom of the correct band and favours
+        // recall; the per-query floor in SearchIndex does the rest.
+        cutoff: 0.27
     )
 
     /// MobileCLIP's own preprocessing is `ToTensor()` only — no mean/std step,
