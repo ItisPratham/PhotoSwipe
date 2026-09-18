@@ -135,6 +135,7 @@ struct SearchView: View {
                         ForEach(Array(viewModel.assets.enumerated()), id: \.element.id) { index, asset in
                             Button { inspectedAsset = asset } label: {
                                 Thumbnail(asset: asset, service: service, decision: store.decision(for: asset.id))
+                                    .overlay(alignment: .bottomLeading) { debugScore(for: asset) }
                             }
                             .buttonStyle(.plain)
                             .onAppear { prefetcher.cellAppeared(index) }
@@ -146,6 +147,25 @@ struct SearchView: View {
             }
             .padding(.top, 12)
         }
+    }
+
+    /// Debug builds print each tile's cosine score, so the absolute floor and
+    /// the top-score margin can be read off a real library.
+    /// ponytail: linear lookup per tile and no caching — at most 200 results,
+    /// and the whole overlay comes out once the two constants are settled.
+    @ViewBuilder
+    private func debugScore(for asset: PhotoAsset) -> some View {
+        #if DEBUG
+        if let score = viewModel.results.first(where: { $0.assetID == asset.id })?.score {
+            Text(String(format: "%.3f", score))
+                .font(.caption2)
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 3)
+                .background(.black.opacity(0.55), in: .rect(cornerRadius: 3))
+                .padding(2)
+        }
+        #endif
     }
 
     /// Refreshes never take the results away; they report themselves here.

@@ -114,14 +114,27 @@ actor SearchIndex {
         // The margin is measured against the best row the user actually sees,
         // so a person filter narrows the window to what it admits.
         let top = eligible.max(by: { $0.1 < $1.1 })?.1
-        let floor = top.map { max(cutoff, $0 - Self.topScoreMargin) } ?? cutoff
-        return eligible
+        let marginFloor = top.map { $0 - Self.topScoreMargin }
+        let floor = marginFloor.map { max(cutoff, $0) } ?? cutoff
+        let results = eligible
             .filter { $0.1 >= floor }
             .sorted {
                 $0.1 == $1.1 ? $0.0 < $1.0 : $0.1 > $1.1
             }
             .prefix(Self.resultLimit)
             .map { SearchResult(assetID: $0.0, score: $0.1) }
+        #if DEBUG
+        Self.printDiagnostics(
+            rows: identifiers.count,
+            rawTop: scores.filter(\.isFinite).max(),
+            adjustedTop: adjusted.filter(\.isFinite).max(),
+            cutoff: cutoff,
+            aboveAbsolute: adjusted.count { $0.isFinite && $0 >= cutoff },
+            marginFloor: marginFloor,
+            kept: results.count
+        )
+        #endif
+        return results
     }
 
     /// Removes the per-image bias a CLIP image tower carries: some photos
@@ -145,6 +158,34 @@ actor SearchIndex {
         vDSP_vsma(centred, 1, &weight, scores, 1, &output, 1, vDSP_Length(scores.count))
         return output
     }
+
+    #if DEBUG
+    /// One line per query. A query that returns nothing shows nothing in the
+    /// tile overlay, which is exactly the case worth tuning, so the numbers
+    /// have to come out somewhere else. Deliberately carries no query text and
+    /// no asset identifiers: it is a tuning aid, not a log of what was
+    /// searched for.
+    /// ponytail: `print`, not a logging framework — it leaves with the overlay
+    /// once the constants are settled.
+    ///
+    /// `aboveAbsolute` is the count across the whole library, which is what
+    /// says whether the absolute floor is set too low: a query returning a
+    /// hundred rows above it has a floor problem, not a margin problem.
+    private static func printDiagnostics(
+        rows: Int,
+        rawTop: Float?,
+        adjustedTop: Float?,
+        cutoff: Float,
+        aboveAbsolute: Int,
+        marginFloor: Float?,
+        kept: Int
+    ) {
+        func show(_ value: Float?) -> String { value.map { String(format: "%.3f", $0) } ?? "n/a" }
+        print("[search] rows=\(rows) rawTop=\(show(rawTop)) adjustedTop=\(show(adjustedTop)) "
+            + "floor(absolute)=\(show(cutoff)) aboveAbsolute=\(aboveAbsolute) "
+            + "floor(top-margin)=\(show(marginFloor)) kept=\(kept)")
+    }
+    #endif
 
     func releaseMemory() {
         identifiers.removeAll(keepingCapacity: false)
