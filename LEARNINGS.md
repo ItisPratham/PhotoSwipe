@@ -44,6 +44,70 @@ camera roll than MobileCLIP does. Benchmark standing does not transfer to one
 person's photos. The test that decided it was typing "flower" and looking at
 the grid.
 
+**A cutoff you cannot see is a cutoff you cannot set.** The cosine floor
+shipped at 0.15 with a comment promising to tune it, and there was no way to:
+the Simulator has no library and the grid showed no numbers. Printing the
+score on each thumbnail took ten lines and made the two bands readable at
+once — correct hits 0.269–0.336, wrong ones 0.234–0.281 — so the floor became
+0.27 instead of an adjective.
+
+**A per-query statistical floor does not survive a real photo library.** Mean
+plus three standard deviations looked obviously right and returned *nothing*
+for "wedding", because a library with hundreds of wedding photos is bimodal
+and the matches drag the mean and the deviation up past the top score
+(0.356 against a top of 0.31). Median plus MAD fixed my synthetic fixture and
+still failed on the phone: 1306 photos are a continuum, not two modes, so the
+real spread was 0.030 and the floor landed at 0.326 against a top of 0.292.
+There was no useful multiplier at either end, so I deleted it rather than
+tuned it. A fixture that makes a statistic look right can be exactly the
+distribution the data does not have.
+
+**A bare word is not a caption.** CLIP text towers are trained on sentences,
+so "beach" lands somewhere vaguer than "a photo of beach". Wrapping one- and
+two-word queries in the template cost four lines and moved the whole band.
+
+**Cancelling a bias can cancel the signal with it.** Subtracting each photo's
+score against a neutral "a photo" removes the per-image bias that makes some
+photos match any text — but the query is itself "a photo of X", which shares
+most of its tokens with the baseline. At full strength it helped the specific
+queries (cake 0.296 → 0.305) and hurt the generic ones (flowers 0.306 →
+0.284). Half was the answer.
+
+**Check what the OS is already computing before adding a model.** Vision's
+classifier had been running on every scanned photo for months and only
+Categories read it. The blocker was the storage gate, not the classifier: it
+kept the top eight labels by precision, and because Apple's taxonomy is
+hierarchical, those eight were the *parents* — a beach photo stored `outdoor`
+and `landscape` and dropped `beach`. Under a precision gate `beach` survived
+on 1 of 20 real beach photos; under Apple's high-recall filter, 9 of 20.
+Ranking those label matches ahead of the model's took "wedding" from 0 results
+to 23 right ones, and "sunset" from 6 to 18.
+
+**Two signals can have inverted confidence bands.** I tried to drop the one
+wrong Vision label match with a minimum confidence, until the numbers came
+back: the wrong one (a cat labelled `dog`) sat at 0.21, and correct matches
+for something in the *background* ran as low as 0.01. Any bar that removed the
+error removed most of the truth. Some signals are membership only.
+
+**Print one line per query, and a query that returns nothing stops being a
+mystery.** The empty result is the case most worth understanding and the one
+that shows you the least. Row count, top score before and after correction,
+each floor, and how many survived. None of it prints the query text or any
+identifier.
+
+**Benchmark rank did not decide the model; the licence did.** PE-Core-S16-384
+sits at 42.6 COCO text-to-image under Apache-2.0 at 166 MB, on the Pareto
+frontier of what can actually be shipped. The only plausible upgrade, SigLIP
+v1 B/16-384 at 49.7, costs 2.4× the size and a different tokenizer; MetaCLIP
+2, MobileCLIP2 and DFN were ruled out on licence alone. Seven points of
+benchmark is not what my camera roll was missing.
+
+**Swapping a face model is a preprocessing rewrite.** AuraFace wants RGB and
+`(px−127.5)/127.5`; AdaFace wanted BGR and `/128`. Nothing errors if you get
+it wrong — you just get confident, meaningless embeddings. The stored vectors
+have to be wiped by fingerprint on the way in, too, or the old space and the
+new one get clustered together.
+
 ## iOS
 
 **Give every SwiftData index its own file.** Two containers pointed at the
