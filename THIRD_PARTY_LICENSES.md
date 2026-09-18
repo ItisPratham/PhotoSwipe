@@ -1,5 +1,39 @@
 # Third-Party Licenses
 
+## Release model selection
+
+Current release builds select only PE-Core-S16-384 for Search and AuraFace-v1
+for People. The MobileCLIP, SigLIP 2, AdaFace, and SFace notes below remain as
+historical conversion documentation; the build phase removes their compiled
+artifacts rather than copying them into the app.
+
+## PE-Core-S16-384
+
+**Original project:** [facebookresearch/perception_models](https://github.com/facebookresearch/perception_models)
+**Conversion artifact:** [timm/PE-Core-S-16-384](https://huggingface.co/timm/PE-Core-S-16-384), pinned by `scripts/convert_pe_core.py`
+**License:** Apache License 2.0 (`LICENSE.PE` in the original project)
+**Changes:** The OpenCLIP checkpoint is split into image and text towers and
+converted to Core ML with Float16 internal precision and Float32 I/O. The app
+uses a 384×384 bilinear RGB squash, mean/std 0.5, and the 32-token CLIP BPE
+context recorded in conversion provenance. Converted packages and checkpoint
+weights are not committed.
+
+## AuraFace-v1
+
+**Source:** [fal/AuraFace-v1](https://huggingface.co/fal/AuraFace-v1)
+**Artifact used:** `glintr100.onnx` only, pinned by `scripts/convert_auraface.py`
+**License:** Apache License 2.0 (`LICENSE.md` in the model repository)
+**Changes:** The ONNX model is converted to Core ML with Float16 internal
+precision. Conversion verifies the source graph's baked Sub/Mul preprocessing;
+the exported wrapper accepts the app's aligned 112×112 normalized RGB tensor.
+Apple Vision remains responsible for detection and landmarks. The repository's
+detector, landmark, and gender models are not used or bundled.
+
+The model card says AuraFace was trained with commercially sourced data, but it
+does not give detailed dataset provenance. The published Apache-2.0 license is
+recorded here; this project does not claim independent legal certification of
+the training data.
+
 ## AdaFace IR-50
 
 **Source:** https://github.com/mk-minchul/AdaFace  
