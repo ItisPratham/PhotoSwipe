@@ -4,7 +4,7 @@ import UIKit
 import Vision
 
 enum FaceScanError: Error {
-    /// The AdaFace IR-50 Core ML model isn't bundled — nothing to embed with.
+    /// The AuraFace-v1 Core ML model isn't bundled — nothing to embed with.
     case modelUnavailable
 }
 
@@ -35,14 +35,17 @@ final class FaceIndexService: @unchecked Sendable {
 
     /// Detects and embeds faces for every not-yet-scanned photo, reporting
     /// `(processed, total)`. Throws `FaceScanError.modelUnavailable` if the
-    /// AdaFace model isn't bundled, or `CancellationError` if cancelled.
+    /// AuraFace model isn't bundled, or `CancellationError` if cancelled.
     func scan(
         assets: [PhotoAsset],
         store: FaceStore,
         embedder: FaceEmbedder,
         onProgress: @escaping @Sendable (Int, Int) -> Void
     ) async throws {
-        guard embedder.isAvailable else { throw FaceScanError.modelUnavailable }
+        guard embedder.isAvailable, let fingerprint = embedder.modelFingerprint else {
+            throw FaceScanError.modelUnavailable
+        }
+        try await store.prepareFaceEmbeddings(modelFingerprint: fingerprint)
 
         let alreadyScanned = try await store.scannedAssetIdentifiers()
         // Faces live in photos; skip videos and already-scanned assets.

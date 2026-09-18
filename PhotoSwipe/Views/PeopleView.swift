@@ -10,7 +10,7 @@ struct PeopleView: View {
 
     /// Grouping strength, 1 (stricter → more, smaller clusters) … 10 (looser →
     /// merges the same person across poses/lighting). Persisted per install.
-    @AppStorage("PhotoSwipe.peopleSensitivity") private var sensitivity: Double = 1
+    @AppStorage("PhotoSwipe.auraFaceSensitivity") private var sensitivity: Double = 1
     @AppStorage("PhotoSwipe.groupingExpanded") private var groupingExpanded: Bool = false
     @State private var showHidden = false
     @State private var showMergeSuggestions = false
@@ -20,9 +20,9 @@ struct PeopleView: View {
         count: 3
     )
 
-    /// Maps the 1…10 slider to a cosine floor: 1 → 0.69 (strict), 10 → 0.42
+    /// Maps the 1…10 slider to a conservative AuraFace cosine floor.
     /// (loose). Higher sensitivity = lower floor = more merging.
-    private func threshold(for s: Double) -> Float { Float(0.69 - (s - 1) * 0.03) }
+    private func threshold(for s: Double) -> Float { Float(0.65 - (s - 1) * 0.02) }
 
     var body: some View {
         content

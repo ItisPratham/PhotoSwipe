@@ -3,7 +3,7 @@ import SwiftData
 
 /// SwiftData record for one detected face. Keyed uniquely by `faceID`
 /// (`"<localIdentifier>#<faceIndex>"`) so a re-scan updates in place and the
-/// index stays incremental. `embedding` is the L2-normalized 512-d AdaFace
+/// index stays incremental. `embedding` is the L2-normalized 512-d AuraFace
 /// vector stored as `Data` (~2 KB); `personID` links the face to its cluster.
 /// Lives in its own on-disk store (see `FaceStore`) — deliberately never
 /// UserDefaults, since embeddings are large.

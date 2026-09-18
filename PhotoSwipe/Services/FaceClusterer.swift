@@ -20,7 +20,9 @@ final class FaceClusterer: Sendable {
 
     /// Default cosine floor for grouping. Higher = stricter = more, smaller
     /// clusters. Tunable from the People screen's sensitivity slider.
-    static let defaultThreshold: Float = 0.69
+    // Conservative starting point for AuraFace-v1. This still needs tuning on
+    // a real library; prefer splits over silently combining different people.
+    static let defaultThreshold: Float = 0.65
 
     /// Stage-2 centroid-merge floor. Tracks the assignment threshold with a
     /// small margin (merging uses *averaged*, denoised centroids, so it can be

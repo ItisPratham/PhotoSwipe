@@ -2,15 +2,15 @@ import Accelerate
 import CoreML
 import Foundation
 
-/// Wraps the bundled AdaFace IR-50 Core ML model. Loads it lazily and *gated*:
-/// if `FaceEmbedding.mlpackage` isn't in the bundle, `isAvailable` is false
+/// Wraps the bundled AuraFace-v1 Core ML model. Loads it lazily and *gated*:
+/// if `AuraFace.mlpackage` or its provenance isn't in the bundle, `isAvailable` is false
 /// and the People scan reports the model as missing instead of crashing.
 /// Input/output feature names are read from the model description, so a
 /// re-export with different names still works.
 ///
 /// **Preprocessing contract** (FaceAligner handles this before calling here):
-///   Input  — `[1, 3, 112, 112]` Float32, channel order **BGR**,
-///             normalized `(px−127.5)/128` (values in `[−1, 1]`).
+///   Input  — `[1, 3, 112, 112]` Float32, channel order **RGB**,
+///             normalized `(px−127.5)/127.5` (values in `[−1, 1]`).
 ///   Output — 512-d embedding, returned **L2-normalized** so callers compare
 ///             by cosine similarity (a dot product on normalized vectors).
 ///
@@ -27,8 +27,10 @@ final class FaceEmbedder {
     private let outputName: String
 
     var isAvailable: Bool { model != nil }
+    let modelFingerprint: String?
 
     private init() {
+        modelFingerprint = Self.installedFingerprint()
         if let loaded = Self.loadModel() {
             model = loaded.model
             inputName = loaded.inputName
@@ -41,13 +43,14 @@ final class FaceEmbedder {
     }
 
     private static func loadModel() -> (model: MLModel, inputName: String, outputName: String)? {
+        guard installedFingerprint() != nil else { return nil }
         let config = MLModelConfiguration()
         config.computeUnits = .all
 
         let compiledURL: URL?
-        if let already = Bundle.main.url(forResource: "FaceEmbedding", withExtension: "mlmodelc") {
+        if let already = Bundle.main.url(forResource: "AuraFace", withExtension: "mlmodelc") {
             compiledURL = already
-        } else if let package = Bundle.main.url(forResource: "FaceEmbedding", withExtension: "mlpackage") {
+        } else if let package = Bundle.main.url(forResource: "AuraFace", withExtension: "mlpackage") {
             compiledURL = try? MLModel.compileModel(at: package)
         } else {
             compiledURL = nil
@@ -59,10 +62,28 @@ final class FaceEmbedder {
         }
         let inName = model.modelDescription.inputDescriptionsByName.keys.first ?? "input"
         let outName = model.modelDescription.outputDescriptionsByName.keys.first ?? "embedding"
+        guard let input = model.modelDescription.inputDescriptionsByName[inName]?.multiArrayConstraint,
+              let output = model.modelDescription.outputDescriptionsByName[outName]?.multiArrayConstraint,
+              input.dataType == .float32,
+              input.shape.map(\ .intValue) == [1, 3, inputSide, inputSide],
+              output.dataType == .float32,
+              output.shape.map(\ .intValue) == [1, 512] else { return nil }
         return (model, inName, outName)
     }
 
-    /// Runs AdaFace IR-50 on a prepared `[1, 3, 112, 112]` BGR tensor
+    static func installedFingerprint(bundle: Bundle = .main) -> String? {
+        guard bundle.url(forResource: "AuraFace", withExtension: "mlmodelc") != nil
+                || bundle.url(forResource: "AuraFace", withExtension: "mlpackage") != nil else { return nil }
+        guard let url = bundle.url(forResource: "auraface-provenance", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let values = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let hash = values["checkpointSHA256"] as? String,
+              let preprocessing = values["preprocessingVersion"] as? String,
+              hash.count == 64, !preprocessing.isEmpty else { return nil }
+        return "auraface-v1:\(preprocessing):\(hash)"
+    }
+
+    /// Runs AuraFace-v1 on a prepared `[1, 3, 112, 112]` RGB tensor
     /// (already normalized by FaceAligner) and returns the L2-normalized
     /// 512-d embedding, or nil if the model is unavailable or inference fails.
     func embed(_ input: MLMultiArray) -> [Float]? {
@@ -74,9 +95,10 @@ final class FaceEmbedder {
         else { return nil }
 
         let count = array.count
-        guard count > 0, array.dataType == .float32 else { return nil }
+        guard count == 512, array.dataType == .float32 else { return nil }
         let ptr = array.dataPointer.bindMemory(to: Float.self, capacity: count)
         let vector = Array(UnsafeBufferPointer(start: ptr, count: count))
+        guard vector.allSatisfy(\.isFinite) else { return nil }
         return Self.l2normalized(vector)
     }
 

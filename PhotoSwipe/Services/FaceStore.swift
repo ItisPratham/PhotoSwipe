@@ -7,7 +7,7 @@ import SwiftData
 enum FaceContainer {
     static let shared: ModelContainer = {
         _ = LocalStores.removeLegacyDefaultStore
-        let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self])
+        let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self, FaceMetadata.self])
         let configuration = ModelConfiguration(schema: schema,
                                                url: LocalStores.url(named: "faces"))
         do {
@@ -41,7 +41,12 @@ actor FaceStore {
     /// needs saved people or the user starts a scan. Creating the `@ModelActor`
     /// off the main thread also keeps its fetches off the UI executor.
     private static let sharedTask = Task.detached(priority: .userInitiated) {
-        FaceStore(modelContainer: FaceContainer.shared)
+        let store = FaceStore(modelContainer: FaceContainer.shared)
+        let embedder = FaceEmbedder.shared
+        if embedder.isAvailable, let fingerprint = embedder.modelFingerprint {
+            try? await store.prepareFaceEmbeddings(modelFingerprint: fingerprint)
+        }
+        return store
     }
 
     static func shared() async -> FaceStore {
@@ -51,12 +56,33 @@ actor FaceStore {
     /// Upper bound on IDs per `contains` predicate. Keeps the generated SQL
     /// well under SQLite's bound-variable limit while still batching well.
     private static let idChunk = 500
+    private var isPrepared = false
+
+    /// Clears every face-derived row before a different embedding space can be
+    /// read or extended. Call only with a validated installed-model fingerprint.
+    func prepareFaceEmbeddings(modelFingerprint: String) throws {
+        isPrepared = false
+        let metadata = try modelContext.fetch(FetchDescriptor<FaceMetadata>()).first
+        guard metadata?.modelFingerprint != modelFingerprint else {
+            isPrepared = true
+            return
+        }
+        try wipeAll()
+        if let metadata {
+            metadata.modelFingerprint = modelFingerprint
+        } else {
+            modelContext.insert(FaceMetadata(modelFingerprint: modelFingerprint))
+        }
+        try modelContext.save()
+        isPrepared = true
+    }
 
     // MARK: - Counts & bookkeeping
 
     /// Assets already run through detection (including zero-face ones) so the
     /// scan can skip them.
     func scannedAssetIdentifiers() throws -> Set<String> {
+        guard isPrepared else { return [] }
         var descriptor = FetchDescriptor<ScannedAssetRow>()
         descriptor.propertiesToFetch = [\.localIdentifier]
         return Set(try modelContext.fetch(descriptor).map(\.localIdentifier))
@@ -66,6 +92,7 @@ actor FaceStore {
     /// two columns only. Empty when no scan has run — the keeper score then
     /// drops its face term instead of treating every photo as faceless.
     func bestFaceQualityByAsset() throws -> [String: Float] {
+        guard isPrepared else { return [:] }
         var descriptor = FetchDescriptor<FaceRow>(predicate: #Predicate { !$0.isIgnored })
         descriptor.propertiesToFetch = [\.localIdentifier, \.quality]
         var best: [String: Float] = [:]
@@ -156,21 +183,24 @@ actor FaceStore {
 
     /// Faces that still need a cluster (new, unassigned, not ignored).
     func unclusteredFaces() throws -> [FaceObservation] {
-        try modelContext.fetch(
+        guard isPrepared else { return [] }
+        return try modelContext.fetch(
             FetchDescriptor<FaceRow>(predicate: #Predicate { $0.personID == nil && !$0.isIgnored })
         ).map(Self.snapshot)
     }
 
     /// Faces already assigned to a cluster (for computing centroids).
     func clusteredFaces() throws -> [FaceObservation] {
-        try modelContext.fetch(
+        guard isPrepared else { return [] }
+        return try modelContext.fetch(
             FetchDescriptor<FaceRow>(predicate: #Predicate { $0.personID != nil && !$0.isIgnored })
         ).map(Self.snapshot)
     }
 
     /// Every non-ignored face, for a full deterministic re-cluster.
     func allFaces() throws -> [FaceObservation] {
-        try modelContext.fetch(
+        guard isPrepared else { return [] }
+        return try modelContext.fetch(
             FetchDescriptor<FaceRow>(predicate: #Predicate { !$0.isIgnored })
         ).map(Self.snapshot)
     }
@@ -203,6 +233,7 @@ actor FaceStore {
     /// to the highest-quality face when the user hasn't chosen one. Reads
     /// every column except the embedding.
     func clusters() throws -> [PersonCluster] {
+        guard isPrepared else { return [] }
         var descriptor = FetchDescriptor<FaceRow>(
             predicate: #Predicate { $0.personID != nil && !$0.isIgnored }
         )
@@ -249,12 +280,14 @@ actor FaceStore {
 
     /// L2-normalised centroid per clustered person (non-ignored faces).
     func personCentroids() throws -> [String: [Float]] {
-        FaceClusterer.centroids(of: try clusteredFaces())
+        guard isPrepared else { return [:] }
+        return FaceClusterer.centroids(of: try clusteredFaces())
     }
 
     /// Order-independent keys (`MergeSuggestion.pairKey`) of pairs the user
     /// declined to merge.
     func dismissedMergePairs() throws -> Set<String> {
+        guard isPrepared else { return [] }
         var keys = Set<String>()
         for person in try modelContext.fetch(FetchDescriptor<PersonRow>()) {
             for other in person.dismissedMergeIDs ?? [] {

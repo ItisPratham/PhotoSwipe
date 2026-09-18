@@ -3,9 +3,8 @@ import CoreML
 import Foundation
 import Vision
 
-/// Turns a detected face into the exact tensor AdaFace IR-50 expects: a
-/// 5-point-aligned 112×112 crop, channel order **BGR**, each pixel normalized
-/// `(px−127.5)/128`, shaped `[1, 3, 112, 112]` (NCHW Float32).
+/// Turns a detected face into the tensor AuraFace-v1 expects: a 5-point-aligned
+/// 112×112 crop in RGB, normalized `(px−127.5)/127.5`, shaped NCHW Float32.
 ///
 /// Alignment is non-negotiable: AdaFace (like ArcFace) was trained on faces
 /// warped to the canonical ArcFace 5-point template, so a raw bounding-box
@@ -14,10 +13,10 @@ import Vision
 /// uniform scale + translation) mapping them onto the template, and warp the
 /// source image through it.
 ///
-/// **Preprocessing contract** (must match convert_adaface.py exactly):
+/// **Preprocessing contract** (must match convert_auraface.py exactly):
 ///   1. 5-landmark similarity-transform warp → 112×112
-///   2. Channel order: **BGR**  (Blue = plane 0, Green = plane 1, Red = plane 2)
-///   3. Normalization: `(pixel − 127.5) / 128`  → values in `[−1, 1]`
+///   2. Channel order: **RGB**
+///   3. Normalization: `(pixel − 127.5) / 127.5` → values in `[−1, 1]`
 ///   4. Feed as `MLMultiArray` shaped `[1, 3, 112, 112]`, Float32
 ///
 /// **Coordinate system:** Vision uses origin **bottom-left**, y-up, in pixels.
@@ -166,8 +165,8 @@ enum FaceAligner {
     }
 
     /// Packs an RGBA 112×112 pixel buffer into a `[1,3,112,112]` Float32
-    /// MLMultiArray with **BGR** channel order and `(px−127.5)/128`
-    /// normalization — the exact input contract of AdaFace IR-50.
+    /// MLMultiArray with **RGB** channel order and `(px−127.5)/127.5`
+    /// normalization — the AuraFace-v1 input contract.
     private static func multiArray(fromRGBA buffer: [UInt8]) -> MLMultiArray? {
         guard let array = try? MLMultiArray(
             shape: [1, 3, NSNumber(value: side), NSNumber(value: side)],
@@ -180,14 +179,13 @@ enum FaceAligner {
             let rowStart = y * bytesPerRow
             for x in 0..<side {
                 let px = rowStart + x * 4
-                // RGBA source buffer → BGR planes, normalized (px−127.5)/128
-                let b = (Float(buffer[px + 2]) - 127.5) / 128.0  // Blue  → channel 0
-                let g = (Float(buffer[px + 1]) - 127.5) / 128.0  // Green → channel 1
-                let r = (Float(buffer[px + 0]) - 127.5) / 128.0  // Red   → channel 2
+                let r = (Float(buffer[px]) - 127.5) / 127.5
+                let g = (Float(buffer[px + 1]) - 127.5) / 127.5
+                let b = (Float(buffer[px + 2]) - 127.5) / 127.5
                 let pos = y * side + x
-                ptr[0 * plane + pos] = b
+                ptr[0 * plane + pos] = r
                 ptr[1 * plane + pos] = g
-                ptr[2 * plane + pos] = r
+                ptr[2 * plane + pos] = b
             }
         }
         return array

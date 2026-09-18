@@ -8,7 +8,7 @@ import Foundation
 struct FaceObservation: Sendable, Hashable, Identifiable {
     let localIdentifier: String
     let faceIndex: Int
-    /// L2-normalized 512-d AdaFace embedding.
+    /// L2-normalized 512-d AuraFace embedding.
     let embedding: [Float]
     let quality: Float
     /// Normalized face bounding box in Vision coordinate space (bottom-left

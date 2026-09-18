@@ -16,7 +16,7 @@ final class PeopleViewModel: ObservableObject {
         case clustering    // grouping embeddings into people
         case results       // clusters found
         case empty         // scan complete, no faces
-        case unavailable   // the AdaFace model isn't bundled
+        case unavailable   // the AuraFace model isn't bundled
     }
 
     @Published private(set) var phase: Phase = .idle
@@ -71,7 +71,19 @@ final class PeopleViewModel: ObservableObject {
             phase = .preparing
         }
         queue.enqueue { [weak self] in
-            await self?.loadClusters()
+            guard let self else { return }
+            let availability = await Task.detached(priority: .userInitiated) {
+                let embedder = FaceEmbedder.shared
+                return (embedder.isAvailable, embedder.modelFingerprint)
+            }.value
+            guard availability.0, let fingerprint = availability.1 else {
+                self.phase = .unavailable
+                return
+            }
+            let store = await FaceStore.shared()
+            do { try await store.prepareFaceEmbeddings(modelFingerprint: fingerprint) }
+            catch { self.phase = .idle; return }
+            await self.loadClusters()
         }
     }
 
