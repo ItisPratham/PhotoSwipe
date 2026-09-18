@@ -63,6 +63,11 @@ final class AssetIndex {
 final class IndexMetadata {
     @Attribute(.unique) var key: String
     var searchModelFingerprint: String?
+    /// Which shape of `AssetIndex.labels` the stored rows were written with.
+    /// Bumping it re-runs the categorize pass once, the same way a changed
+    /// fingerprint re-runs the embedding pass. Optional so the existing store
+    /// migrates in place; nil means "before labels were versioned".
+    var labelsFormVersion: Int?
 
     init(key: String = "search") {
         self.key = key

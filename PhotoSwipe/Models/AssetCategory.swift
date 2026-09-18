@@ -5,10 +5,20 @@ import Foundation
 /// read back as this snapshot. Everything here is nil-tolerant: a row that
 /// predates the pass has nils and belongs to no category.
 struct CategorySignals: Sendable, Hashable {
+    /// One stored Vision label. Search wants recall (Apple's high-recall gate
+    /// keeps "beach" on 9 of 20 real beach photos where the precision gate
+    /// kept 1), Categories wants precision. Both live in the same column, and
+    /// `forCategories` marks the subset the category rules are allowed to see
+    /// so widening storage cannot move a photo into a category.
+    struct Label: Sendable, Hashable {
+        let identifier: String
+        let confidence: Float
+        let forCategories: Bool
+    }
+
     let localIdentifier: String
-    /// Vision scene labels that passed the precision gate, best first, as
-    /// `identifier:confidence` pairs decoded from the stored column.
-    let labels: [(String, Float)]
+    /// Vision scene labels that passed either storage gate, best first.
+    let labels: [Label]
     /// Fraction of the image area covered by detected text rectangles, 0…1.
     let textCoverage: Float?
     /// Laplacian-variance sharpness on the 256 px thumbnail.
@@ -22,12 +32,19 @@ struct CategorySignals: Sendable, Hashable {
     let isScreenshot: Bool
 
     func label(_ identifier: String) -> Float? {
-        labels.first { $0.0 == identifier }?.1
+        labels.first { $0.identifier == identifier }?.confidence
     }
 
     /// Whether any of `identifiers` was reported at or above `minConfidence`.
+    /// Category rules only ever see the precision-gated subset.
     func hasAny(_ identifiers: Set<String>, minConfidence: Float = 0.45) -> Bool {
-        labels.contains { identifiers.contains($0.0) && $0.1 >= minConfidence }
+        labels.contains { $0.forCategories && identifiers.contains($0.identifier) && $0.confidence >= minConfidence }
+    }
+
+    /// Best confidence among `identifiers`, over *every* stored label —
+    /// the search path wants the recall the category rules deliberately skip.
+    func bestConfidence(among identifiers: Set<String>) -> Float? {
+        labels.filter { identifiers.contains($0.identifier) }.map(\.confidence).max()
     }
 
     // Hashable/Equatable by identity; the tuple array isn't Hashable itself.
@@ -36,17 +53,24 @@ struct CategorySignals: Sendable, Hashable {
     }
     func hash(into hasher: inout Hasher) { hasher.combine(localIdentifier) }
 
-    /// Storage form of `labels`: `identifier:confidence` pairs, comma-joined.
-    static func encode(labels: [(String, Float)]) -> String {
-        labels.map { "\($0.0):\(String(format: "%.3f", $0.1))" }.joined(separator: ",")
+    /// Storage form of `labels`: `identifier:confidence` pairs, comma-joined,
+    /// with `:0` appended to the search-only ones. Category-eligible labels
+    /// keep the original two-field spelling, so rows written before this and
+    /// rows read by an older build both behave exactly as they did: the old
+    /// decoder parses two fields and drops the three-field search-only ones.
+    static func encode(labels: [Label]) -> String {
+        labels
+            .map { "\($0.identifier):\(String(format: "%.3f", $0.confidence))\($0.forCategories ? "" : ":0")" }
+            .joined(separator: ",")
     }
 
-    static func decode(labels: String?) -> [(String, Float)] {
+    static func decode(labels: String?) -> [Label] {
         guard let labels, !labels.isEmpty else { return [] }
         return labels.split(separator: ",").compactMap { pair in
-            let parts = pair.split(separator: ":", maxSplits: 1)
-            guard parts.count == 2, let confidence = Float(parts[1]) else { return nil }
-            return (String(parts[0]), confidence)
+            let parts = pair.split(separator: ":", maxSplits: 2)
+            guard parts.count >= 2, let confidence = Float(parts[1]) else { return nil }
+            return Label(identifier: String(parts[0]), confidence: confidence,
+                         forCategories: parts.count < 3 || parts[2] != "0")
         }
     }
 }

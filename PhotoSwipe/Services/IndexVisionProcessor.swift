@@ -248,11 +248,7 @@ actor IndexVisionProcessor {
             // failure produces empty category signals and is retried later.
         }
 
-        let labels = (classify.results ?? [])
-            .filter { $0.hasMinimumRecall(0.01, forPrecision: 0.9) || $0.confidence >= 0.5 }
-            .sorted { $0.confidence > $1.confidence }
-            .prefix(8)
-            .map { ($0.identifier, $0.confidence) }
+        let labels = Self.storedLabels(from: classify.results ?? [])
 
         let hasAnimal = (animals.results ?? []).contains { observation in
             observation.labels.contains { $0.confidence >= 0.75 }
@@ -264,7 +260,7 @@ actor IndexVisionProcessor {
         }
 
         return CategoryMeasurement(
-            labels: CategorySignals.encode(labels: Array(labels)),
+            labels: CategorySignals.encode(labels: labels),
             textCoverage: min(1, coverage),
             isUtility: aesthetics?.isUtility,
             hasAnimal: hasAnimal,
@@ -272,6 +268,38 @@ actor IndexVisionProcessor {
             aestheticScore: aesthetics?.score
         )
     }
+
+    /// Which classifications get stored. Two gates, because the two readers
+    /// want opposite things: Apple's high-recall filter feeds Search, and the
+    /// original precision filter (plus the original top-8 cap) is what the
+    /// category rules are still allowed to see — the union is stored, and the
+    /// flag on each label keeps the two apart.
+    ///
+    /// The bump to 24 exists because the taxonomy is hierarchical: a beach
+    /// photo reports `outdoor` and `landscape` above `beach`, and the old cap
+    /// of 8 spent itself on the parents.
+    static func storedLabels(from results: [VNClassificationObservation]) -> [CategorySignals.Label] {
+        let byConfidence = results.sorted { $0.confidence > $1.confidence }
+        let forCategories = Set(
+            byConfidence
+                .filter { $0.hasMinimumRecall(0.01, forPrecision: 0.9) || $0.confidence >= 0.5 }
+                .prefix(8)
+                .map(\.identifier)
+        )
+        return byConfidence
+            .filter { forCategories.contains($0.identifier) || $0.hasMinimumPrecision(0.1, forRecall: 0.8) }
+            .prefix(24)
+            .map {
+                CategorySignals.Label(identifier: $0.identifier, confidence: $0.confidence,
+                                      forCategories: forCategories.contains($0.identifier))
+            }
+    }
+
+    /// The whole 1303-identifier taxonomy, fetched once. Identical across
+    /// revisions, so there is nothing to invalidate.
+    static let supportedLabelIdentifiers: Set<String> = {
+        Set((try? VNClassifyImageRequest().supportedIdentifiers()) ?? [])
+    }()
 
     private static func perform(
         _ requests: [VNRequest],

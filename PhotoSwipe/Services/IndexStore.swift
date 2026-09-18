@@ -188,6 +188,36 @@ actor IndexStore {
         SearchIndexRevision.advance()
     }
 
+    /// The shape `storedLabels` currently writes. Bump it whenever that gate
+    /// changes; 1 is the high-recall union that replaced the precision-only
+    /// top 8.
+    static let labelsFormVersion = 1
+
+    /// Re-queues every categorized row when the stored labels were written by
+    /// an older gate, by clearing `categorizedAt` — the same "clear the
+    /// column, let the scan refill it" move `prepareSearchEmbeddings` makes.
+    /// ponytail: this empties Categories until the pass catches up, because
+    /// `categorizedAt` is the only "has been measured" marker there is.
+    /// A second marker column would keep the old labels readable meanwhile;
+    /// worth adding only if the gap is actually felt.
+    func prepareLabels() throws {
+        let key = "search"
+        let metadata = try modelContext.fetch(FetchDescriptor<IndexMetadata>(
+            predicate: #Predicate { $0.key == key }
+        )).first ?? {
+            let new = IndexMetadata()
+            modelContext.insert(new)
+            return new
+        }()
+        guard metadata.labelsFormVersion != Self.labelsFormVersion else { return }
+
+        for row in try modelContext.fetch(FetchDescriptor<AssetIndex>()) {
+            row.categorizedAt = nil
+        }
+        metadata.labelsFormVersion = Self.labelsFormVersion
+        try modelContext.save()
+    }
+
     /// Writes successful image embeddings only. A nil or failed embedding is
     /// intentionally absent from this dictionary and stays retryable.
     func applySearchEmbeddings(_ embeddings: [String: Data], at date: Date) throws {

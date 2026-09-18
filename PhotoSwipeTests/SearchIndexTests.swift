@@ -63,4 +63,43 @@ final class SearchIndexTests: XCTestCase {
         XCTAssertEqual(average[1], 0.31, accuracy: 1e-6)
         XCTAssertEqual(SearchIndex.adjusted(scores: [0.34, 0.31], baseline: nil), [0.34, 0.31])
     }
+
+    // MARK: - Stored Vision labels
+
+    func testLooseLabelsDoNotReachTheCategoryRules() {
+        // "cat" at 0.9 would put this in Pets, but it only passed the wider
+        // search gate, so the rules must not see it.
+        let searchOnly = CategorySignals.decode(labels: "cat:0.900:0")
+        XCTAssertEqual(searchOnly.first?.confidence, 0.9)
+        XCTAssertFalse(AssetCategory.pets.matches(Self.signals("a", stored: "cat:0.900:0")))
+        XCTAssertTrue(AssetCategory.pets.matches(Self.signals("a", stored: "cat:0.900")))
+        // The search path still sees it.
+        XCTAssertEqual(Self.signals("a", stored: "cat:0.900:0").bestConfidence(among: ["cat"]), 0.9)
+    }
+
+    func testDecoderAcceptsTheOldTwoFieldForm() {
+        let old = CategorySignals.decode(labels: "beach:0.700,outdoor:0.500")
+
+        XCTAssertEqual(old.map(\.identifier), ["beach", "outdoor"])
+        XCTAssertTrue(old.allSatisfy(\.forCategories), "rows written before the split stay category-eligible")
+        XCTAssertEqual(CategorySignals.decode(labels: nil).count, 0)
+        XCTAssertEqual(CategorySignals.decode(labels: "malformed,beach:0.7").map(\.identifier), ["beach"])
+        // Round trip.
+        let encoded = CategorySignals.encode(labels: [
+            CategorySignals.Label(identifier: "beach", confidence: 0.7, forCategories: true),
+            CategorySignals.Label(identifier: "sand_beach", confidence: 0.6, forCategories: false),
+        ])
+        XCTAssertEqual(encoded, "beach:0.700,sand_beach:0.600:0")
+        XCTAssertEqual(CategorySignals.decode(labels: encoded).map(\.forCategories), [true, false])
+    }
+
+    private static func signals(_ id: String, labels: [(String, Float)] = [],
+                                stored: String? = nil) -> CategorySignals {
+        CategorySignals(
+            localIdentifier: id,
+            labels: stored.map { CategorySignals.decode(labels: $0) }
+                ?? labels.map { CategorySignals.Label(identifier: $0.0, confidence: $0.1, forCategories: true) },
+            textCoverage: nil, sharpness: nil, isUtility: nil, hasAnimal: nil, isScreenshot: false
+        )
+    }
 }

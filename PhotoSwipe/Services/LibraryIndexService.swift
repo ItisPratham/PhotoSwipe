@@ -63,6 +63,7 @@ final class LibraryIndexService: @unchecked Sendable {
         let fingerprint = includeSearch ? embedder.modelFingerprint : nil
         let shouldEmbed = includeSearch && embedder.availability == .ready && fingerprint != nil
         if let fingerprint { try await store.prepareSearchEmbeddings(modelFingerprint: fingerprint) }
+        if includeCategories { try await store.prepareLabels() }
 
         let alreadyIndexed = try await store.indexedIdentifiers()
         let uncategorized = includeCategories

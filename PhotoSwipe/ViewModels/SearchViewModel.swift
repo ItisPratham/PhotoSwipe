@@ -211,6 +211,10 @@ final class SearchViewModel: ObservableObject {
             try await indexService.scan(
                 assets: photos,
                 store: indexStore,
+                // Search's own pass now fills the Vision labels too: the
+                // label-first path below is useless to a search-only user
+                // who never opened Categories.
+                includeCategories: true,
                 includeSearch: true,
                 searchEmbedder: embedder
             ) { [weak self] done, total in
