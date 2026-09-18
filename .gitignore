@@ -71,6 +71,10 @@ PhotoSwipe/Resources/siglip2-provenance.json
 PhotoSwipeTests/Fixtures/SigLIP2/
 docs/siglip2-provenance.json
 
+## Demo video project — local working assets (footage, renders, Resolve
+## project files). Large and unrelated to the app build.
+demo/
+
 ## macOS
 .DS_Store
 
