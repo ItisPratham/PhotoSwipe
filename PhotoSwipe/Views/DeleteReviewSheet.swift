@@ -91,11 +91,14 @@ struct DeleteReviewSheet: View {
                     if success { dismiss() }
                 }
             } label: {
+                let count = store.markedForDeletionIDs.count
                 HStack(spacing: 8) {
                     if isDeleting {
                         ProgressView().tint(.white)
                     }
-                    Text("Delete permanently (\(store.markedForDeletionIDs.count))")
+                    // Not "permanently": PhotoKit moves these to Recently
+                    // Deleted, where they are recoverable for ~30 days.
+                    Text("Delete \(count) \(count == 1 ? "photo" : "photos")")
                         .font(.headline)
                 }
                 .frame(maxWidth: .infinity)

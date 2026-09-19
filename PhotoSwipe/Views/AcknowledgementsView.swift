@@ -66,7 +66,7 @@ struct AcknowledgementsView: View {
                 Text("Dependency")
             }
 
-            Section("Model license text") {
+            Section("License text") {
                 Text(modelLicenses)
                     .font(.caption)
                     .foregroundStyle(.secondary)
