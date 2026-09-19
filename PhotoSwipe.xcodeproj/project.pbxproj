@@ -37,6 +37,7 @@
 		47B87FBB2700C7C184450BA5 /* DuplicateGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2971310B774FD2B3E2A721 /* DuplicateGroup.swift */; };
 		485311E8F87ACD436A22CD47 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9C8CF1D1165DEA0C4119F99A /* Assets.xcassets */; };
 		485311E8F87ACD436A22CD48 /* ModelLicenses.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9C8CF1D1165DEA0C4119F99B /* ModelLicenses.txt */; };
+		485311E8F87ACD436A22CD49 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9C8CF1D1165DEA0C4119F99C /* PrivacyInfo.xcprivacy */; };
 		4AFDF5D1DA75A7D04F73A142 /* MergeSuggestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB989393FC6FFC1D86B23BDC /* MergeSuggestion.swift */; };
 		568897060C4C2B47BE7F4647 /* AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F8573E56946617B2C4018BA /* AppTab.swift */; };
 		5B965A8D7DDD886D8AF6B29C /* StatsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03852D7BC70D24937F64D3FA /* StatsStore.swift */; };
@@ -219,6 +220,7 @@
 		9A618FC9184BBE2518C09B54 /* CategoriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoriesView.swift; sourceTree = "<group>"; };
 		9C8CF1D1165DEA0C4119F99A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		9C8CF1D1165DEA0C4119F99B /* ModelLicenses.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ModelLicenses.txt; sourceTree = "<group>"; };
+		9C8CF1D1165DEA0C4119F99C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A0B6DA5496D9A81F541D999B /* DeckSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeckSource.swift; sourceTree = "<group>"; };
 		A1063A930CE720CA8067F608 /* project.yml */ = {isa = PBXFileReference; lastKnownFileType = text.yaml; path = project.yml; sourceTree = "<group>"; };
 		A17D940E5BA05472C17DC4DF /* reference-token-sequences.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "reference-token-sequences.json"; sourceTree = "<group>"; };
@@ -379,6 +381,7 @@
 				7F7456B03761C59A40EC6FB4 /* CLIPTokenizer */,
 				9C8CF1D1165DEA0C4119F99A /* Assets.xcassets */,
 				9C8CF1D1165DEA0C4119F99B /* ModelLicenses.txt */,
+				9C8CF1D1165DEA0C4119F99C /* PrivacyInfo.xcprivacy */,
 				37F5BDD1E0A4F35D1C5D7C0C /* FaceEmbedding.mlpackage */,
 				03AB91CD9F66CD48272AEF3F /* Info.plist */,
 				D77E4411304BEB1000D89B67 /* MobileCLIPS2Image.mlpackage */,
@@ -651,6 +654,7 @@
 			files = (
 				485311E8F87ACD436A22CD47 /* Assets.xcassets in Resources */,
 				485311E8F87ACD436A22CD48 /* ModelLicenses.txt in Resources */,
+				485311E8F87ACD436A22CD49 /* PrivacyInfo.xcprivacy in Resources */,
 				BE7F6B8424CA583F6F998607 /* clip-merges.txt in Resources */,
 				CA803C753F3762C6767F7EEA /* clip-vocab.json in Resources */,
 			);
