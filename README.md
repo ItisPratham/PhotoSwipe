@@ -184,7 +184,7 @@ PE-Core's search latency, memory, and projected scan time are now measured on a
 phone, with the retired models kept beside them for comparison. A cell reads
 "not recorded" where that model was never measured for it.
 
-| Measurement | MobileCLIP S2, 14 Plus | SigLIP 2, 14 Plus | PE-Core-S16-384 |
+| Measurement | MobileCLIP S2, 14 Plus | SigLIP 2, 14 Plus | PE-Core-S16-384, 14 Plus |
 | --- | --- | --- | --- |
 | Cold load and first query | 8.3 s | 7.0 s | 3.18 s |
 | Text query, warm | 6.5 ms | not recorded | 3.9 ms |
@@ -197,8 +197,9 @@ phone, with the retired models kept beside them for comparison. A cell reads
 | Search bundle cost | 193 MB | 720 MB | 166 MB |
 
 `SearchPerformanceTests` produces these: MobileCLIP S2 and SigLIP 2 on an
-iPhone 14 Plus (A15) on 2026-09-05, PE-Core on the owner's iPhone on
-2026-09-19, run twice with all five tests passing. PE-Core's column is the
+iPhone 14 Plus (A15) on 2026-09-05, PE-Core on the same iPhone 14 Plus (A15)
+on 2026-09-19, run twice with all five tests passing — so every column is the
+same phone and the comparison is like for like. PE-Core's column is the
 first run's medians; the second agreed within 5% on every row. The same
 2026-09-05 run on an iPhone 14 Pro (A16) is recorded in the engineering notes.
 
