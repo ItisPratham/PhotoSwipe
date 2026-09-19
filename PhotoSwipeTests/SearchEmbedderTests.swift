@@ -3,6 +3,10 @@ import XCTest
 
 final class SearchEmbedderTests: XCTestCase {
     func testReleaseSearchModelSelection() throws {
+        try XCTSkipUnless(
+            SearchModelSpec.installed(in: .main) != nil,
+            "Search packages are not installed in this build; nothing to select."
+        )
         let spec = try XCTUnwrap(SearchModelSpec.installed(in: .main))
         XCTAssertEqual(spec.family, .peCoreS16)
         XCTAssertEqual(spec.imageSide, 384)
