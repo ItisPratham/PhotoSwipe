@@ -53,6 +53,18 @@ actor SearchIndex {
     /// is rebuilt or dropped.
     private var baselineVector: [Float]?
     private var baselineRowScores: [Float]?
+    /// Labels→assets postings, built once instead of per query. Row numbers
+    /// index `labelAssetIDs`; only ~1,300 Vision identifiers exist, so at 30k
+    /// photos this is ~720k postings — about 6 MB of `(Int32, Float)` plus one
+    /// copy of the identifier strings, against a 115 MB resident matrix.
+    /// Confidence rides along because the DEBUG tile overlay shows it.
+    private var labelAssetIDs: [String] = []
+    private var labelPostings: [String: [(row: Int32, confidence: Float)]] = [:]
+    /// What the DEBUG `[search/labels]` line reports; counted during the build
+    /// so nothing has to walk every row again per query.
+    private var labelRowsWithLabels = 0
+    private var loadedLabelsVersion: Int?
+    private var loadedLabelsRevision: Int?
 
     func search(
         query: [Float],
@@ -90,6 +102,70 @@ actor SearchIndex {
             baselineRowScores = Self.scores(query: vector, matrix: matrix, rows: identifiers.count)
         }
         return baselineRowScores
+    }
+
+    // MARK: - Vision labels
+
+    /// Assets carrying any of `identifiers`, with the best confidence for each,
+    /// narrowed to `eligible` when a person filter is on — the same answer
+    /// `CategorySignals.labelMatches` gives over freshly fetched rows, from the
+    /// postings index instead of a fetch and 30k decodes per query.
+    /// `rowsWithLabels` comes back with it for the DEBUG diagnostics line.
+    func labelMatches(
+        identifiers: Set<String>,
+        eligible: Set<String>?,
+        store: IndexStore,
+        libraryVersion: Int
+    ) async throws -> (matches: [String: Float], rowsWithLabels: Int) {
+        guard !identifiers.isEmpty else { return ([:], 0) }
+        try await loadLabelsIfNeeded(store: store, libraryVersion: libraryVersion)
+        var matches: [String: Float] = [:]
+        for identifier in identifiers {
+            for posting in labelPostings[identifier] ?? [] {
+                let assetID = labelAssetIDs[Int(posting.row)]
+                guard eligible?.contains(assetID) != false else { continue }
+                if let best = matches[assetID], best >= posting.confidence { continue }
+                matches[assetID] = posting.confidence
+            }
+        }
+        return (matches, labelRowsWithLabels)
+    }
+
+    /// Builds the postings ahead of the first label query. Called from the same
+    /// warm-up that loads the text tower; a query arriving first simply awaits
+    /// the build, because this actor serialises the two.
+    func warmLabels(store: IndexStore, libraryVersion: Int) async throws {
+        try await loadLabelsIfNeeded(store: store, libraryVersion: libraryVersion)
+    }
+
+    /// Reuses `categorySignals`, which is the fetch and decode this replaces —
+    /// paid once per label change now rather than once per query (measured 1.62 s
+    /// at 30k rows on an A15). Rebuilds on a new library version or any label
+    /// write, so the one-off `prepareLabels` rescan converges batch by batch
+    /// without an app restart.
+    private func loadLabelsIfNeeded(store: IndexStore, libraryVersion: Int) async throws {
+        let revision = SearchIndexRevision.labels
+        guard loadedLabelsVersion != libraryVersion || loadedLabelsRevision != revision else { return }
+        let signals = try await store.categorySignals(screenshotIDs: [])
+        var assetIDs: [String] = []
+        assetIDs.reserveCapacity(signals.count)
+        var postings: [String: [(row: Int32, confidence: Float)]] = [:]
+        var withLabels = 0
+        for signal in signals {
+            try Task.checkCancellation()
+            let row = Int32(assetIDs.count)
+            assetIDs.append(signal.localIdentifier)
+            guard !signal.labels.isEmpty else { continue }
+            withLabels += 1
+            for label in signal.labels {
+                postings[label.identifier, default: []].append((row, label.confidence))
+            }
+        }
+        labelAssetIDs = assetIDs
+        labelPostings = postings
+        labelRowsWithLabels = withLabels
+        loadedLabelsVersion = libraryVersion
+        loadedLabelsRevision = revision
     }
 
     /// One matrix-vector product against the whole library. Separate so the
@@ -216,6 +292,11 @@ actor SearchIndex {
         loadedRevision = nil
         baselineVector = nil
         baselineRowScores = nil
+        labelAssetIDs.removeAll(keepingCapacity: false)
+        labelPostings.removeAll(keepingCapacity: false)
+        labelRowsWithLabels = 0
+        loadedLabelsVersion = nil
+        loadedLabelsRevision = nil
     }
 
     private func loadIfNeeded(store: IndexStore, libraryVersion: Int) async throws {

@@ -103,10 +103,11 @@ final class SearchPerformanceTests: XCTestCase {
 
     // MARK: - The label-first path
 
-    /// The suspected hot spot: `SearchViewModel.runSearch` fetches *every*
-    /// categorized row per query and decodes its whole label string, which the
-    /// `ponytail:` note there records as "fine at library scale, measure it".
-    /// This is that measurement, through the real store rather than a copy.
+    /// What building the postings index costs, which is the fetch and the
+    /// decode below: `SearchIndex.loadLabelsIfNeeded` reuses
+    /// `categorySignals`, so these are its two halves. Until fix 46 this ran
+    /// *per query* — it is now paid once per label change, off the main thread,
+    /// at the warm-up moment the text tower already uses.
     func testLabelFetchDecodeAndSelectionAtThirtyThousandRows() async throws {
         let strings = Self.labelStrings()
         let store = try makeLabelledStore(strings: strings)
@@ -141,20 +142,18 @@ final class SearchPerformanceTests: XCTestCase {
         XCTAssertEqual(matched, Self.libraryCount / 10)
     }
 
-    /// The whole shipping query: text tower, label fetch and selection, both
-    /// rank passes (labels with no floor and no margin, model with both) over
+    /// The whole shipping query: text tower, label lookup, both rank passes
+    /// (labels with no floor and no margin, model with both) over
     /// baseline-corrected scores, and the merge. `testWarmQueryEndToEnd…`
     /// above times one pass and no labels, so the 300 ms bar had never been
     /// tested against what the app actually runs.
     ///
-    /// **The budget is asserted with the per-query label fetch taken out, and
-    /// that is a finding, not a convenience.** Measured on the Simulator, the
-    /// fetch and decode of every categorized row costs ~2.6 s at 30,000 rows,
-    /// so the full path sits about 9x over 300 ms and no budget over it could
-    /// pass. Everything else together stays well inside. The fix is the
-    /// labels-to-assets index the `ponytail:` note in `SearchViewModel`
-    /// already names; until that exists, this asserts the part that holds and
-    /// prints the part that does not.
+    /// Fix 43 could only assert the budget with the per-query label fetch
+    /// subtracted, because that fetch alone was 1.62 s at 30,000 rows on an
+    /// A15 and nothing over it could pass. With the postings index of fix 46
+    /// the **full** path is what is asserted; the build it replaced is timed on
+    /// its own line above and once more here, so the one-off cost stays visible
+    /// next to the per-query one.
     func testLabelFirstQueryEndToEnd() async throws {
         let store = try makeLabelledStore(strings: Self.labelStrings())
         let matrix = randomMatrix(rows: Self.libraryCount, dimension: SearchEmbedder.dimension)
@@ -165,20 +164,22 @@ final class SearchPerformanceTests: XCTestCase {
         // `SearchIndex.cachedBaselineScores`), so they sit outside the sample.
         let baselineVector = try await embedder.textEmbedding(for: SearchEmbedder.baselinePrompt)
         let baseline = SearchIndex.scores(query: baselineVector, matrix: matrix, rows: Self.libraryCount)
+        // What the warm-up pays once, off the main thread, instead of every
+        // query paying the fetch.
+        let index = SearchIndex()
+        let build = try await clock.measure {
+            try await index.warmLabels(store: store, libraryVersion: 1)
+        }
+        report("label index build, \(Self.libraryCount) rows of \(Self.labelsPerRow) labels", build)
 
         var totals: [Duration] = []
-        var fetches: [Duration] = []
         for query in ["beach", "cake", "dog"] {
-            var fetch: Duration = .zero
             totals.append(try await clock.measure {
                 let vector = try await embedder.textEmbedding(for: SearchEmbedder.searchPrompt(for: query))
-                var signals: [CategorySignals] = []
-                fetch = try await clock.measure {
-                    signals = try await store.categorySignals(screenshotIDs: [])
-                }
-                let labelled = CategorySignals.labelMatches(
-                    in: signals, identifiers: Self.queryIdentifiers, eligible: nil
-                )
+                let labelled = try await index.labelMatches(
+                    identifiers: Self.queryIdentifiers, eligible: nil, store: store, libraryVersion: 1
+                ).matches
+                XCTAssertEqual(labelled.count, Self.libraryCount / 10)
                 let scores = SearchIndex.scores(query: vector, matrix: matrix, rows: Self.libraryCount)
                 let labelResults = SearchIndex.rank(
                     identifiers: identifiers, scores: scores,
@@ -191,15 +192,12 @@ final class SearchPerformanceTests: XCTestCase {
                 )
                 _ = SearchIndex.merge(labelMatches: labelResults, modelMatches: modelResults)
             })
-            fetches.append(fetch)
         }
-        let withoutFetch = zip(totals, fetches).map { $0.0 - $0.1 }
-        report("label-first query end to end (text tower + label fetch + selection "
+        report("label-first query end to end (text tower + label index lookup "
                + "+ two rank passes + merge)", totals)
-        report("the same minus the per-query label fetch", withoutFetch)
-        XCTAssertLessThan(median(withoutFetch), Self.warmQueryBudget,
-                          "The brief's bar is a warm query under 300 ms on a 30k library. "
-                          + "Everything but the label fetch has to fit inside it.")
+        XCTAssertLessThan(median(totals), Self.warmQueryBudget,
+                          "The brief's bar is a warm query under 300 ms on a 30k library, "
+                          + "and with a warm label index the whole path has to fit inside it.")
     }
 
     // MARK: - Footprint

@@ -41,6 +41,7 @@ struct SearchEmbeddingSnapshot: Sendable, Hashable {
 enum SearchIndexRevision {
     private static let lock = NSLock()
     private static var value = 0
+    private static var labelsValue = 0
 
     static var current: Int {
         lock.lock()
@@ -48,9 +49,25 @@ enum SearchIndexRevision {
         return value
     }
 
+    /// Bumped wherever stored Vision labels are written, cleared, or purged.
+    /// Kept apart from `current` on purpose: the cosine matrix does not read
+    /// the label column, so a Categories-only scan must not make the next
+    /// query refetch and re-decode 30k embeddings.
+    static var labels: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return labelsValue
+    }
+
     static func advance() {
         lock.lock()
         value &+= 1
+        lock.unlock()
+    }
+
+    static func advanceLabels() {
+        lock.lock()
+        labelsValue &+= 1
         lock.unlock()
     }
 }
@@ -216,6 +233,7 @@ actor IndexStore {
         }
         metadata.labelsFormVersion = Self.labelsFormVersion
         try modelContext.save()
+        SearchIndexRevision.advanceLabels()
     }
 
     /// Writes successful image embeddings only. A nil or failed embedding is
@@ -279,6 +297,7 @@ actor IndexStore {
             start += chunk.count
         }
         try modelContext.save()
+        SearchIndexRevision.advanceLabels()
     }
 
     private static func write(_ m: CategoryMeasurement, to row: AssetIndex, at date: Date) {
@@ -334,6 +353,7 @@ actor IndexStore {
     /// Inserts or updates a batch, then saves.
     func upsert(_ items: [IndexedAsset], scannedAt: Date) throws {
         var changedSearchEmbeddings = false
+        var changedLabels = false
         for item in items {
             let id = item.localIdentifier
             let existing = try modelContext.fetch(
@@ -356,6 +376,7 @@ actor IndexStore {
                 }
                 if let categories = item.categories {
                     Self.write(categories, to: record, at: scannedAt)
+                    changedLabels = true
                 }
             } else {
                 let record = AssetIndex(localIdentifier: item.localIdentifier,
@@ -366,6 +387,7 @@ actor IndexStore {
                                         aestheticScore: item.aestheticScore)
                 if let categories = item.categories {
                     Self.write(categories, to: record, at: scannedAt)
+                    changedLabels = true
                 }
                 if let searchEmbedding = item.searchEmbedding {
                     record.searchEmbedding = searchEmbedding
@@ -377,6 +399,7 @@ actor IndexStore {
         }
         try modelContext.save()
         if changedSearchEmbeddings { SearchIndexRevision.advance() }
+        if changedLabels { SearchIndexRevision.advanceLabels() }
     }
 
     /// Drops rows whose asset is no longer present in the library. Reads the
@@ -393,6 +416,7 @@ actor IndexStore {
         if changed {
             try modelContext.save()
             SearchIndexRevision.advance()
+            SearchIndexRevision.advanceLabels()
         }
     }
 }

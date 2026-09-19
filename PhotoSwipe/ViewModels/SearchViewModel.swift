@@ -83,22 +83,27 @@ final class SearchViewModel: ObservableObject {
         disappearGrace?.cancel()
         refreshPeople(using: service)
         guard UserDefaults.standard.bool(forKey: Self.enabledKey) else { return }
-        warmTextTower()
+        warmTextTower(libraryVersion: service.libraryVersion)
         enqueueIndex(using: service, onlyIfNeeded: true)
     }
 
     /// Loads the text tower in the background, once per session. Cheap to get
     /// wrong in the other direction: skipping it means the first search of a
     /// launch waits for the whole model.
-    private func warmTextTower() {
+    private func warmTextTower(libraryVersion: Int) {
         guard !hasWarmedTextTower, embedder.availability == .ready else { return }
         hasWarmedTextTower = true
         let embedder = self.embedder
+        let store = indexStore
         // The warm-up doubles as the one embedding of the neutral prompt every
         // query's scores are corrected against.
         Task.detached(priority: .utility) { [weak self] in
             let vector = try? await embedder.textEmbedding(for: SearchEmbedder.baselinePrompt)
             await MainActor.run { self?.baselineVector = vector }
+            // Then the labels→assets postings (~1.6 s at 30k rows), after the
+            // tower because every query needs that and only some need these.
+            // A label query arriving first just awaits the same build.
+            try? await SearchIndex.shared.warmLabels(store: store, libraryVersion: libraryVersion)
         }
     }
 
@@ -273,11 +278,15 @@ final class SearchViewModel: ObservableObject {
             let labels = CategorySignals.labelIdentifiers(
                 matching: text, in: IndexVisionProcessor.supportedLabelIdentifiers
             )
-            // ponytail: reads every categorized row per query to find the ones
-            // carrying the label. Fine at library scale (one column-limited
-            // fetch); a labels-to-assets index only if it shows up in a trace.
-            let signals = labels.isEmpty ? [] : try await indexStore.categorySignals(screenshotIDs: [])
-            let labelled = CategorySignals.labelMatches(in: signals, identifiers: labels, eligible: eligible)
+            // Answered from the memory-resident postings index, which the
+            // warm-up above has usually built already; the per-query fetch and
+            // 30k label decodes this replaced cost 1.62 s on an A15.
+            let (labelled, rowsWithLabels) = try await SearchIndex.shared.labelMatches(
+                identifiers: labels,
+                eligible: eligible,
+                store: indexStore,
+                libraryVersion: service.libraryVersion
+            )
             // Inside a set the labels already vouched for, the cosine floor is
             // not separating anything — it only throws away correct photos the
             // model happens to score low. Rank them, do not filter them.
@@ -302,9 +311,9 @@ final class SearchViewModel: ObservableObject {
             print("[search/labels] identifiers=\(labels.count) \(labels.sorted().prefix(8).joined(separator: ",")) "
                 + "labelAssets=\(labelled.count) labelResults=\(labelResults.count) "
                 + "modelResults=\(found.count - min(labelResults.count, found.count)) "
-                // Not fetched when the query maps to nothing, and not worth a
-                // fetch just to fill in.
-                + "rowsWithLabels=\(labels.isEmpty ? "n/a" : String(signals.count { !$0.labels.isEmpty }))")
+                // The index is not built when the query maps to nothing, and
+                // not worth building just to fill this in.
+                + "rowsWithLabels=\(labels.isEmpty ? "n/a" : String(rowsWithLabels))")
             #endif
             let photoByID = Dictionary(
                 (await service.fetchAssets(withIDs: Set(found.map(\.assetID)))).map { ($0.id, $0) },

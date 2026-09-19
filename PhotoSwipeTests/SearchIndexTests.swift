@@ -147,6 +147,81 @@ final class SearchIndexTests: XCTestCase {
         XCTAssertEqual(CategorySignals.decode(labels: encoded).map(\.forCategories), [true, false])
     }
 
+    // MARK: - The labels→assets index
+
+    /// The postings index has to answer exactly what the fetch-and-decode path
+    /// it replaced answered, including rows written in the old two-field form
+    /// and rows whose only match is a search-only `:0` label.
+    func testLabelIndexAnswersWhatDecodeAndSelectDid() async throws {
+        let store = try Self.makeLabelledStore(rows: [
+            ("a", "beach:0.700,outdoor:0.500"),          // old two-field form
+            ("b", "sand_beach:0.900:0,cat:0.200"),       // search-only match
+            ("c", "outdoor:0.400"),                      // no match at all
+            ("d", "beach:0.100:0,sand_beach:0.300:0"),   // best of two matches
+        ])
+        let index = SearchIndex()
+        let identifiers: Set<String> = ["beach", "sand_beach"]
+        let signals = try await store.categorySignals(screenshotIDs: [])
+
+        let all = try await index.labelMatches(identifiers: identifiers, eligible: nil,
+                                               store: store, libraryVersion: 1)
+        XCTAssertEqual(all.matches, ["a": 0.7, "b": 0.9, "d": 0.3])
+        XCTAssertEqual(all.matches,
+                       CategorySignals.labelMatches(in: signals, identifiers: identifiers, eligible: nil))
+        XCTAssertEqual(all.rowsWithLabels, 4)
+
+        // A person filter narrows it the same way, and an unmapped query still
+        // costs nothing.
+        let filtered = try await index.labelMatches(identifiers: identifiers, eligible: ["b", "c"],
+                                                    store: store, libraryVersion: 1)
+        XCTAssertEqual(filtered.matches,
+                       CategorySignals.labelMatches(in: signals, identifiers: identifiers,
+                                                    eligible: ["b", "c"]))
+        let none = try await index.labelMatches(identifiers: [], eligible: nil,
+                                                store: store, libraryVersion: 1)
+        XCTAssertEqual(none.matches, [:])
+    }
+
+    /// The one-off label rescan writes in batches, so a partial index is
+    /// legitimate — it has to converge without an app restart.
+    func testLabelIndexRefreshesAfterLabelsChange() async throws {
+        let store = try Self.makeLabelledStore(rows: [("a", "beach:0.700"), ("b", nil)])
+        let index = SearchIndex()
+        let before = try await index.labelMatches(identifiers: ["beach"], eligible: nil,
+                                                 store: store, libraryVersion: 1).matches
+        XCTAssertEqual(before, ["a": 0.7])
+
+        // What a scan batch does when it reaches the row that was still pending.
+        try await store.applyCategories(
+            ["b": CategoryMeasurement(labels: "beach:0.400", textCoverage: 0, isUtility: nil,
+                                      hasAnimal: false, sharpness: nil, aestheticScore: nil)],
+            at: .now
+        )
+
+        let after = try await index.labelMatches(identifiers: ["beach"], eligible: nil,
+                                                store: store, libraryVersion: 1).matches
+        XCTAssertEqual(after, ["a": 0.7, "b": 0.4])
+    }
+
+    /// Rows with a nil `labels` string are inserted uncategorized, which is
+    /// what a scan that has not reached them yet looks like.
+    private static func makeLabelledStore(rows: [(String, String?)]) throws -> IndexStore {
+        let schema = Schema([AssetIndex.self, IndexMetadata.self])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        )
+        let context = ModelContext(container)
+        for (id, labels) in rows {
+            let record = AssetIndex(localIdentifier: id, vector: Data(), byteSize: 0, scannedAt: .now)
+            record.labels = labels
+            if labels != nil { record.categorizedAt = .now }
+            context.insert(record)
+        }
+        try context.save()
+        return IndexStore(modelContainer: container)
+    }
+
     private static func signals(_ id: String, labels: [(String, Float)] = [],
                                 stored: String? = nil) -> CategorySignals {
         CategorySignals(
