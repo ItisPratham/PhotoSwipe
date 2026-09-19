@@ -203,15 +203,32 @@ same phone and the comparison is like for like. PE-Core's column is the
 first run's medians; the second agreed within 5% on every row. The same
 2026-09-05 run on an iPhone 14 Pro (A16) is recorded in the engineering notes.
 
-Search got faster across the board: cold load fell from 8.3 s to 3.18 s, the
-warm text query from 6.5 ms to 3.9 ms, and the footprint from 169.2 MB to
-111.8 MB — a fifth of SigLIP 2's, and well under the test's 500 MB budget.
-Indexing is the one regression, about 37% slower per photo (26.1 ms to
+Search got faster on every measure but one: cold load fell from 8.3 s to
+3.18 s, the warm text query from 6.5 ms to 3.9 ms, and the footprint from
+169.2 MB to 111.8 MB, a fifth of SigLIP 2's and well under the test's 500 MB
+budget. Indexing is the one regression, about 37% slower per photo (26.1 ms to
 35.8 ms), because the tower is fed a 384 px square rather than 256 px; 30,000
 photos are roughly 18 minutes of inference instead of 13, excluding the
-thumbnail loading the shared scan overlaps. All of it times a single ranking
-pass — the label-first path, with its second pass, per-query label fetch, and
-baseline subtraction, is not benchmarked yet.
+thumbnail loading the shared scan overlaps. Every one of those numbers times a
+single ranking pass.
+
+The label-first path (the second rank pass, the label lookup and the baseline
+subtraction) is benchmarked separately, and the first measurement found the
+worst query in the app. On the 14 Plus it took **1.79 s**, six times the
+300 ms budget, and nearly all of it was one thing: the per-query fetch
+and decode of every categorized row, 1.62 s at 30,000 photos of 24 labels.
+Everything else together was 158.9 ms. That fetch is now a labels-to-assets
+postings index built once in the `SearchIndex` actor and rebuilt only when the
+stored labels change, so the query does a dictionary lookup instead. On the
+**Simulator** the full label-first query is **122.6 ms** against 2.7 s before,
+and the one-time build is 3.63 s off the main thread at the same warm-up that
+loads the text tower. Device figures for the new path are still to be
+re-measured; the before column above is the device.
+
+The face path is measured on the same phone: AuraFace embeds an aligned face in
+**5.5 ms** (median) after a 3.03 s cold load and first face, and clustering
+takes **153.2 ms** for 5,000 faces and **669.7 ms** for 20,000 — so a
+20,000-face library re-clusters in well under a second.
 
 The whole Release app is 303 MB: PE-Core's two towers are 166 MB (45 MB image,
 121 MB text, compiled) and AuraFace is 125 MB.
@@ -409,6 +426,7 @@ PhotoTinder/
 ├── PhotoSwipeTests/         # Tokenizer, retrieval, streak, summary, link tests
 ├── scripts/                 # convert_adaface.py, convert_sface.py, convert_mobileclip.py, convert_siglip2.py
 ├── Design/                  # Owner-supplied app-icon source SVGs
+├── LICENSE                  # All rights reserved
 ├── THIRD_PARTY_LICENSES.md  # Model and DMScrollBar license notes
 └── project.yml              # Documentation of the target layout; see below
 ```

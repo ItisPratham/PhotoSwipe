@@ -36,6 +36,14 @@ embeds a photo in 413 ms on the Simulator and 35.8 ms on the phone, and the
 Simulator's 347 MB footprint — the number that read like a memory problem — is
 112 MB on the phone.
 
+**A benchmark that is not the shipping path measures nothing.** Every search
+timing said 31 ms, comfortably inside a 300 ms budget, because every test timed
+one ranking pass on a synthetic matrix. The query the app actually runs was
+1.79 s — 1.62 s of it a SwiftData fetch of every categorized row, per
+keystroke, that no benchmark went near. The component numbers were all correct
+and all irrelevant. Write the test against the function the UI calls, then
+subtract.
+
 **Float16 conversion looked lossy and was not.** The converted image tower
 scored 0.985 cosine against its fp32 reference, which sounds alarming, and it
 reproduced the reference's caption ranking exactly. Test the property you

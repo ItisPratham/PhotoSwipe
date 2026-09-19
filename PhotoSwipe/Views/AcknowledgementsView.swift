@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Settings ▸ Acknowledgements: surfaces third-party attribution required by
-/// bundled and optional research models. Mirrors THIRD_PARTY_LICENSES.md.
+/// Settings ▸ Acknowledgements: surfaces the third-party attribution the app
+/// owes — the bundled and optional research models, plus the MIT notices for
+/// the tokenizer files and DMScrollBar. Mirrors THIRD_PARTY_LICENSES.md.
 struct AcknowledgementsView: View {
     var body: some View {
         List {
