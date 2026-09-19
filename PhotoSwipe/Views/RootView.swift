@@ -101,12 +101,8 @@ struct RootView: View {
             }
         } else {
             switch library.accessState {
-            case .undetermined:
-                PermissionView(isBlocked: false) {
-                    await library.requestAuthorization()
-                }
-            case .blocked:
-                PermissionView(isBlocked: true) {
+            case .undetermined, .limited, .blocked:
+                PermissionView(state: library.accessState) {
                     await library.requestAuthorization()
                 }
             case .authorized:

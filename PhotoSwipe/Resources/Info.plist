@@ -37,6 +37,8 @@
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>PhotoSwipe needs full access to your photo library so you can swipe through your photos and delete the ones you no longer want. Your photos never leave your device.</string>
+	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

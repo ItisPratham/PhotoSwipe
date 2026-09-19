@@ -1,11 +1,16 @@
 import SwiftUI
 
-/// Shown when access is undetermined (to request) or blocked (limited/denied).
-/// Bulk cleaning needs full access, so limited access is treated as blocked
-/// and the user is deep-linked to Settings.
+/// Shown for every access state that isn't full access: undetermined (to
+/// request), limited (the user picked selected photos), and denied/restricted.
+/// Bulk cleaning needs the whole library, so limited access is still a stop —
+/// but it gets its own copy, since the user made a deliberate choice and the
+/// way out is Full Access in Settings.
 struct PermissionView: View {
-    let isBlocked: Bool
+    let state: PhotoLibraryService.AccessState
     let onRequest: () async -> Void
+
+    /// Everything except a first-time ask is resolved in Settings.
+    private var needsSettings: Bool { state != .undetermined }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -15,7 +20,7 @@ struct PermissionView: View {
                 .font(.system(size: 56))
                 .foregroundStyle(.tint)
 
-            Text("Full photo access needed")
+            Text(state == .limited ? "You chose selected photos" : "Full photo access needed")
                 .font(.title2.bold())
                 .multilineTextAlignment(.center)
 
@@ -28,7 +33,7 @@ struct PermissionView: View {
             Spacer()
 
             Button(action: primaryAction) {
-                Text(isBlocked ? "Open Settings" : "Allow Photo Access")
+                Text(needsSettings ? "Open Settings" : "Allow Photo Access")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
@@ -40,14 +45,18 @@ struct PermissionView: View {
     }
 
     private var explanation: String {
-        if isBlocked {
+        switch state {
+        case .limited:
+            return "PhotoSwipe can only see the photos you picked. Finding duplicates, the biggest files, the people in your photos, and searching all have to look at the whole library, so PhotoSwipe needs Full Access. Choose Full Access in Settings — everything is processed on your phone, and your photos never leave your device."
+        case .blocked:
             return "PhotoSwipe needs full access to your library to let you swipe through and delete photos. Please enable Full Access in Settings."
+        case .undetermined, .authorized:
+            return "PhotoSwipe lets you swipe through your library to clear out photos you no longer want. Grant full access to get started. Your photos never leave your device."
         }
-        return "PhotoSwipe lets you swipe through your library to clear out photos you no longer want. Grant full access to get started. Your photos never leave your device."
     }
 
     private func primaryAction() {
-        if isBlocked {
+        if needsSettings {
             openSettings()
         } else {
             Task { await onRequest() }
@@ -61,9 +70,13 @@ struct PermissionView: View {
 }
 
 #Preview("Undetermined") {
-    PermissionView(isBlocked: false, onRequest: {})
+    PermissionView(state: .undetermined, onRequest: {})
+}
+
+#Preview("Limited") {
+    PermissionView(state: .limited, onRequest: {})
 }
 
 #Preview("Blocked") {
-    PermissionView(isBlocked: true, onRequest: {})
+    PermissionView(state: .blocked, onRequest: {})
 }

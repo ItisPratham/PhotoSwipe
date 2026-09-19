@@ -136,12 +136,15 @@ private final class AssetChangeTracker: @unchecked Sendable {
 final class PhotoLibraryService: NSObject, ObservableObject, PHPhotoLibraryChangeObserver {
 
     /// App-level access state. We only proceed with the swipe flow on full
-    /// access — `.limited` can't support bulk cleaning, so it is treated as
-    /// blocked alongside `.denied`/`.restricted`.
+    /// access — `.limited` can't support bulk cleaning — but it is its own
+    /// state rather than "blocked", because the screen has to say something
+    /// different: the user made a choice, and the way out is Full Access in
+    /// Settings, not a first-time prompt.
     enum AccessState: Equatable {
         case undetermined
         case authorized   // full read/write access
-        case blocked      // limited, denied, or restricted
+        case limited      // the user picked selected photos only
+        case blocked      // denied or restricted
     }
 
     @Published private(set) var accessState: AccessState
@@ -229,13 +232,18 @@ final class PhotoLibraryService: NSObject, ObservableObject, PHPhotoLibraryChang
         }
     }
 
-    private static func map(_ status: PHAuthorizationStatus) -> AccessState {
+    /// Internal and nonisolated, not private, so the mapping can be asserted
+    /// without standing up the service (whose init registers a library
+    /// observer) or hopping to the main actor. It is pure.
+    nonisolated static func map(_ status: PHAuthorizationStatus) -> AccessState {
         switch status {
         case .authorized:
             return .authorized
         case .notDetermined:
             return .undetermined
-        case .limited, .denied, .restricted:
+        case .limited:
+            return .limited
+        case .denied, .restricted:
             return .blocked
         @unknown default:
             return .blocked
