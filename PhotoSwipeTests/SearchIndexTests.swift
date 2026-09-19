@@ -307,6 +307,38 @@ final class FaceStoreCoverTests: XCTestCase {
                        "a deleted photo must not stay marked scanned — restoring it re-scans")
     }
 
+    /// With the strictness slider gone, the incremental scan is the only path
+    /// that ever writes clusters, and it must not cost the user an edit: the
+    /// slider's own path (`resetAssignments`) wiped every one of these, which is
+    /// why nothing re-clusters an existing store any more.
+    func testFoldingNewFacesInKeepsEveryUserEdit() async throws {
+        let store = try await makeStore()
+        let first = face(in: "a", quality: 0.9)
+        try await store.insert(faces: [first], scannedAssetIDs: ["a"], at: .now)
+        try await store.applyClustering(
+            newPersons: [PersonSeed(personID: "p", coverAssetID: "a", coverFaceID: first.faceID),
+                         PersonSeed(personID: "q", coverAssetID: "a", coverFaceID: first.faceID)],
+            assignments: [first.faceID: "p"],
+            at: .now
+        )
+        try await store.rename(personID: "p", to: "Ada")
+        try await store.setHidden(personID: "p", true)
+        try await store.dismissMerge("p", "q")
+
+        // A later scan finds another photo of the same person.
+        let second = face(in: "b", quality: 0.4)
+        try await store.insert(faces: [second], scannedAssetIDs: ["b"], at: .now)
+        try await store.applyClustering(newPersons: [], assignments: [second.faceID: "p"], at: .now)
+
+        let person = try await store.clusters().first { $0.personID == "p" }
+        XCTAssertEqual(person?.name, "Ada")
+        XCTAssertEqual(person?.isHidden, true)
+        XCTAssertEqual(person?.coverAssetID, "a", "the chosen cover must not move to the new face")
+        XCTAssertEqual(person?.photoCount, 2)
+        let dismissed = try await store.dismissedMergePairs()
+        XCTAssertEqual(dismissed, [MergeSuggestion.pairKey("p", "q")])
+    }
+
     private func makeStore() async throws -> FaceStore {
         let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self, FaceMetadata.self])
         let container = try ModelContainer(

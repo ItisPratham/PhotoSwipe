@@ -34,7 +34,7 @@ tab's toolbar.
 | **Clean** | Lands straight in the default deck: every photo, oldest first, skipping anything you've already judged. |
 | **Browse** | A day-grouped grid of the library. Tap a photo or day header to start swiping from there. Entry points at the top for **On this day**, **Albums**, browse-first grids for **Videos**, **Screenshots**, and **Biggest files**, plus **Duplicates** and the opt-in **Categories** (Receipts, Documents, Whiteboards, Food, Pets, Memes). |
 | **Search** | Describe a photo ("dog on the beach") and get ranked matches, worked out on the phone. Person chips narrow the results to a face cluster. Tap a result to inspect it, or send the whole ranked list to the deck. Needs a search model installed (see below); without one the tab says so and nothing else changes. |
-| **People** | Opt-in on-device face scan. A grid of people; open one to browse or swipe through their photos. “Also with…” lists only people who actually share a photo, then opens those shared photos as a grid. Rename, merge, hide, answer merge suggestions, and tune grouping strength. |
+| **People** | Opt-in on-device face scan. A grid of people; open one to browse or swipe through their photos. “Also with…” lists only people who actually share a photo, then opens those shared photos as a grid. Rename, merge, hide, and answer merge suggestions. |
 
 **Settings** (gear) holds the read-only **Activity** log, the **Swipe up
 does…** choice (favorite, or add to a chosen album), a replay of the first-run
@@ -95,9 +95,8 @@ and nothing is uploaded.
 * **People** — an opt-in on-device face scan clusters your photos by the people
   in them. Open a person to swipe through only their photos — the whole set,
   a single day, or from a chosen photo onward. “Also with…” filters out people
-  with no shared photos and opens the shared set as a Browse-style grid. A
-  grouping-strength slider tunes how tightly faces group, and you can rename,
-  merge, or hide people.
+  with no shared photos and opens the shared set as a Browse-style grid. You
+  can rename, merge, or hide people.
 
 **On the home screen**
 * A **widget** in small and medium sizes shows how much space you have freed
@@ -307,16 +306,16 @@ new photos are scanned on re-runs; a photo whose image could not be loaded is
 retried next time rather than remembered as "no faces"). Returning to the tab
 after opting in loads saved clusters but never starts a scan automatically.
 
-Grouping is tunable: a strength slider re-groups from the cached embeddings with
-no re-scan, so you can dial in how tightly the same person collapses across
-poses and lighting. Because tuning re-partitions everyone, do it before you
-start renaming. For the everyday case of one person split in two, the People
-screen lists **possible matches** (cluster centroids just under the merge
-floor) and asks "Same person?" — Yes merges, No is remembered per pair. Once you're happy, rename people, merge two clusters, or hide
-ones you don't care about — normal navigation and incremental re-scans keep
-those edits (only the slider resets them). Hidden people stay reachable from a
-row above the grid so they can be restored. Each person's cover crops to their
-detected face, chosen by a capture-quality score.
+Grouping is not tunable. The threshold is pinned at
+`FaceClusterer.defaultThreshold`, so everyone gets the same grouping and
+nothing re-partitions your people behind your back. For the everyday case of
+one person split in two, the People screen lists **possible matches** (cluster
+centroids just under the merge floor) and asks "Same person?" — Yes merges, No
+is remembered per pair. Rename people, merge two clusters, or hide ones you
+don't care about; normal navigation and incremental re-scans keep those edits.
+Hidden people stay reachable from a row above the grid so they can be restored.
+Each person's cover crops to their detected face, chosen by a capture-quality
+score.
 
 ### Producing the face model (one-time, owner action)
 

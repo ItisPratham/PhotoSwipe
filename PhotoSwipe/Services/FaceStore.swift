@@ -25,8 +25,9 @@ enum FaceContainer {
 /// that no longer exist are purged. User names, merges, hides, and covers survive
 /// the normal incremental scan path because they live on `PersonRow` — and
 /// `applyClustering` only ever inserts new persons, never deletes existing ones.
-/// The one exception is `resetAssignments()`, which is the explicit full
-/// re-cluster path and intentionally destroys all PersonRows.
+/// Nothing re-clusters an existing store: the only paths that drop PersonRows
+/// are `wipeAll()` (the embedding space itself changed) and a purge removing the
+/// last face of a person.
 ///
 /// Every read narrows its rows with a predicate and, where the 2 KB embedding
 /// isn't needed, restricts the fetched columns with `propertiesToFetch`, so
@@ -221,14 +222,6 @@ actor FaceStore {
         ).map(Self.snapshot)
     }
 
-    /// Every non-ignored face, for a full deterministic re-cluster.
-    func allFaces() throws -> [FaceObservation] {
-        guard isPrepared else { return [] }
-        return try modelContext.fetch(
-            FetchDescriptor<FaceRow>(predicate: #Predicate { !$0.isIgnored })
-        ).map(Self.snapshot)
-    }
-
     /// Deletes the entire face index — faces, people, and scanned markers — so
     /// the next scan re-detects and re-embeds everything from scratch. Needed
     /// when the embedding computation itself changes.
@@ -236,20 +229,6 @@ actor FaceStore {
         try modelContext.delete(model: FaceRow.self)
         try modelContext.delete(model: PersonRow.self)
         try modelContext.delete(model: ScannedAssetRow.self)
-        try modelContext.save()
-    }
-
-    /// Clears every cluster assignment and removes all PersonRows. This is the
-    /// explicit full re-cluster path (`PeopleViewModel.reclusterFull`) — names,
-    /// merges, hides, and covers are intentionally lost. The normal incremental
-    /// path never calls this.
-    func resetAssignments() throws {
-        var descriptor = FetchDescriptor<FaceRow>(predicate: #Predicate { $0.personID != nil })
-        descriptor.propertiesToFetch = [\.faceID, \.personID]
-        for face in try modelContext.fetch(descriptor) {
-            face.personID = nil
-        }
-        try modelContext.delete(model: PersonRow.self)
         try modelContext.save()
     }
 

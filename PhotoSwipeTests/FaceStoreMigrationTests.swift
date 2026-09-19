@@ -49,7 +49,7 @@ final class FacePerformanceTests: XCTestCase {
     private static let fingerprint = "perf"
     /// Noise added to an identity's centroid before re-normalising. Gives a
     /// same-identity cosine near 0.86, inside the 0.7–0.9 band real AuraFace
-    /// embeddings of one person sit in, and comfortably over the 0.65 default
+    /// embeddings of one person sit in, and comfortably over the pinned 0.488
     /// assignment threshold.
     private static let spread: Float = 0.6
 

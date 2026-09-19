@@ -18,11 +18,15 @@ import Foundation
 /// Stateless, so `Sendable` — the view model runs it off the main actor.
 final class FaceClusterer: Sendable {
 
-    /// Default cosine floor for grouping. Higher = stricter = more, smaller
-    /// clusters. Tunable from the People screen's sensitivity slider.
-    // Conservative starting point for AuraFace-v1. This still needs tuning on
-    // a real library; prefer splits over silently combining different people.
-    static let defaultThreshold: Float = 0.65
+    /// The cosine floor for grouping. Higher = stricter = more, smaller
+    /// clusters. Fixed, not a setting: on a real library AuraFace almost never
+    /// merged two different people even at the loosest setting the People
+    /// slider offered (five wrong photos in the whole library), while it missed
+    /// many groupings that should have merged. So the slider is gone and the
+    /// value ships at 90% of its span toward the loose end:
+    /// strictest 0.65 (slider 1), loosest 0.47 (slider 10), span 0.18 →
+    /// 0.65 − 0.9 × 0.18 = 0.488.
+    static let defaultThreshold: Float = 0.488
 
     /// Stage-2 centroid-merge floor. Tracks the assignment threshold with a
     /// small margin (merging uses *averaged*, denoised centroids, so it can be
@@ -41,7 +45,10 @@ final class FaceClusterer: Sendable {
     }
 
     /// Clusters all supplied faces from scratch. `existing` and `newFaces` are
-    /// pooled and re-clustered together (deterministic per threshold).
+    /// pooled and re-clustered together (deterministic per threshold). No app
+    /// path re-clusters an existing store since the strictness slider went, so
+    /// this is the measured from-scratch entry point (`FacePerformanceTests`);
+    /// `assign` with no existing faces does the same work.
     func cluster(newFaces: [FaceObservation],
                  existing: [FaceObservation],
                  threshold: Float = FaceClusterer.defaultThreshold) -> Result {
@@ -104,7 +111,9 @@ final class FaceClusterer: Sendable {
     /// new faces are assigned — this keeps existing cluster identity stable and
     /// prevents a misassignment from drifting an already-named centroid.
     ///
-    /// Callers do **not** call `store.resetAssignments()` before this method.
+    /// Nothing clears existing assignments before this method — it is the only
+    /// clustering path the app runs, so user names, merges, hides and covers
+    /// survive every scan.
     func assign(
         newFaces: [FaceObservation],
         existingFaces: [FaceObservation],
@@ -210,7 +219,7 @@ final class FaceClusterer: Sendable {
     /// as suggestions. Most similar first, capped at `limit`.
     static func mergeCandidates(
         centroids: [String: [Float]],
-        threshold: Float,
+        threshold: Float = FaceClusterer.defaultThreshold,
         margin: Float = 0.08,
         limit: Int = 20
     ) -> [(a: String, b: String, similarity: Float)] {

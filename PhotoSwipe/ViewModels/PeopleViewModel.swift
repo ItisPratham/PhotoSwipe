@@ -33,10 +33,6 @@ final class PeopleViewModel: ObservableObject {
     @Published private(set) var mergeSuggestions: [MergeSuggestion] = []
 
     var progress: Double { total > 0 ? Double(processed) / Double(total) : 0 }
-    /// Cosine-similarity floor for grouping faces into the same person. Higher =
-    /// stricter = more, smaller clusters. Kept in sync with the debug grouping
-    /// view so the production People tab uses the validated setting.
-    var similarityThreshold: Float = FaceClusterer.defaultThreshold
 
     private let indexService = FaceIndexService()
     private let clusterer = FaceClusterer()
@@ -47,10 +43,6 @@ final class PeopleViewModel: ObservableObject {
     private var isRunning = false
     /// A user-requested run is waiting in the queue; repeated taps fold into it.
     private var isRunQueued = false
-    /// A regroup is waiting; slider ticks fold into it and it reads the latest
-    /// threshold when it starts, so the final value is never dropped and the
-    /// store never sees two full re-clusters for one drag.
-    private var isRegroupQueued = false
     /// Saved clusters are loaded at most once for this tab instance. This is
     /// deliberately separate from scanning: appearing never walks the library.
     private var didLoadSavedPeople = false
@@ -117,7 +109,6 @@ final class PeopleViewModel: ObservableObject {
     func cancel() {
         queue.cancelAll()
         isRunQueued = false
-        isRegroupQueued = false
         isRefreshing = false
         phase = clusters.isEmpty ? .idle : .results
     }
@@ -195,9 +186,8 @@ final class PeopleViewModel: ObservableObject {
         }
         let existing = (try? await store.clusteredFaces()) ?? []
         let clusterer = self.clusterer
-        let threshold = similarityThreshold
         let result = await Task.detached(priority: .utility) {
-            clusterer.assign(newFaces: unclustered, existingFaces: existing, threshold: threshold)
+            clusterer.assign(newFaces: unclustered, existingFaces: existing)
         }.value
         try? await store.applyClustering(
             newPersons: result.newPersons,
@@ -205,46 +195,6 @@ final class PeopleViewModel: ObservableObject {
             at: Date()
         )
         await loadClusters()
-    }
-
-    /// Hard re-cluster: wipes all person assignments and clusters from scratch.
-    /// Destroys user names, merges, hides, and covers — only call when the user
-    /// explicitly requests it (e.g., a "Re-cluster" debug button).
-    func reclusterFull() async {
-        let store = await FaceStore.shared()
-        guard let faces = try? await store.allFaces(), !faces.isEmpty else {
-            await loadClusters()
-            return
-        }
-        let clusterer = self.clusterer
-        let threshold = similarityThreshold
-        let result = await Task.detached(priority: .utility) {
-            clusterer.cluster(newFaces: faces, existing: [], threshold: threshold)
-        }.value
-        try? await store.resetAssignments()
-        try? await store.applyClustering(
-            newPersons: result.newPersons,
-            assignments: result.assignments,
-            at: Date()
-        )
-        await loadClusters()
-    }
-
-    /// Sensitivity-slider entry point: re-group everyone at a new threshold from
-    /// the already-cached embeddings (no re-scan — seconds, not minutes). This is
-    /// a full re-cluster, so it clears names/merges/hides; tuning is meant as a
-    /// pre-naming step. Queued behind any running scan rather than racing it.
-    func regroup(threshold: Float) {
-        similarityThreshold = threshold
-        guard !isRegroupQueued else { return }
-        isRegroupQueued = true
-        queue.enqueue { [weak self] in
-            guard let self else { return }
-            self.isRegroupQueued = false
-            self.isRefreshing = true
-            await self.reclusterFull()
-            self.isRefreshing = false
-        }
     }
 
     private func loadClusters() async {
@@ -267,9 +217,8 @@ final class PeopleViewModel: ObservableObject {
         let dismissed = (try? await store.dismissedMergePairs()) ?? []
         let byID = Dictionary(clusters.map { ($0.personID, $0) }, uniquingKeysWith: { first, _ in first })
         let visible = centroids.filter { byID[$0.key] != nil }
-        let threshold = similarityThreshold
         let pairs = await Task.detached(priority: .utility) {
-            FaceClusterer.mergeCandidates(centroids: visible, threshold: threshold)
+            FaceClusterer.mergeCandidates(centroids: visible)
         }.value
         mergeSuggestions = pairs.compactMap { pair in
             guard !dismissed.contains(MergeSuggestion.pairKey(pair.a, pair.b)),

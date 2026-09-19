@@ -8,10 +8,6 @@ struct PeopleView: View {
     @ObservedObject var service: PhotoLibraryService
     @StateObject private var viewModel = PeopleViewModel()
 
-    /// Grouping strength, 1 (stricter → more, smaller clusters) … 10 (looser →
-    /// merges the same person across poses/lighting). Persisted per install.
-    @AppStorage("PhotoSwipe.auraFaceSensitivity") private var sensitivity: Double = 1
-    @AppStorage("PhotoSwipe.groupingExpanded") private var groupingExpanded: Bool = false
     @State private var showHidden = false
     @State private var showMergeSuggestions = false
 
@@ -20,17 +16,12 @@ struct PeopleView: View {
         count: 3
     )
 
-    /// Maps the 1…10 slider to a conservative AuraFace cosine floor.
-    /// (loose). Higher sensitivity = lower floor = more merging.
-    private func threshold(for s: Double) -> Float { Float(0.65 - (s - 1) * 0.02) }
-
     var body: some View {
         content
             .navigationTitle("People")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { reloadButton }
             .task {
-                viewModel.similarityThreshold = threshold(for: sensitivity)
                 viewModel.onAppear()
                 // Deletions can have happened in another tab, or in Photos
                 // while we were away; both land as a library version bump.
@@ -213,56 +204,21 @@ struct PeopleView: View {
         }
     }
 
-    /// People count + inline grouping-strength toggle. The slider expands below
-    /// when tapped so it doesn't clutter the grid by default.
+    /// People count, and the spinner while a rescan folds new faces in. The
+    /// grouping strength used to be adjustable here; it is now fixed in
+    /// `FaceClusterer.defaultThreshold`.
     private var peopleHeader: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Text("\(viewModel.clusters.count) people")
-                    .font(.headline)
-                if viewModel.isRefreshing {
-                    ProgressView().scaleEffect(0.75)
-                }
-                Spacer()
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { groupingExpanded.toggle() }
-                } label: {
-                    HStack(spacing: 3) {
-                        Text(sensitivity >= 7 ? "Looser" : sensitivity <= 3 ? "Stricter" : "Balanced")
-                            .font(.caption)
-                        Image(systemName: groupingExpanded ? "chevron.up" : "chevron.down")
-                            .font(.caption2)
-                    }
-                    .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .disabled(viewModel.isRefreshing)
+        HStack(spacing: 8) {
+            Text("\(viewModel.clusters.count) people")
+                .font(.headline)
+            if viewModel.isRefreshing {
+                ProgressView().scaleEffect(0.75)
             }
-            .padding(.horizontal, Theme.Spacing.screenMargin)
-            .padding(.top, 8)
-            .padding(.bottom, groupingExpanded ? 2 : 6)
-
-            if groupingExpanded {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "person.2.badge.plus").foregroundStyle(.secondary)
-                        Slider(value: $sensitivity, in: 1...10, step: 1)
-                            .accessibilityLabel("Grouping strength")
-                            .accessibilityValue("\(Int(sensitivity)) of 10")
-                        Image(systemName: "person.crop.circle.badge.checkmark").foregroundStyle(.secondary)
-                    }
-                    Text("Higher groups the same person across different poses and lighting. Changing this regroups everyone and clears any names you've set.")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, Theme.Spacing.screenMargin)
-                .padding(.bottom, 8)
-                .disabled(viewModel.isRefreshing)
-                .onChange(of: sensitivity) { _, s in
-                    viewModel.regroup(threshold: threshold(for: s))
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
+            Spacer()
         }
+        .padding(.horizontal, Theme.Spacing.screenMargin)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
     }
 
     @ToolbarContentBuilder
