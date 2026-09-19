@@ -180,19 +180,40 @@ Validated on device: signed App Group access from both the app and the widget,
 widget rendering from the shared summary, and all three intents through
 Shortcuts and Siri.
 
-PE-Core search latency, memory, ranking quality, cutoff, and full-library scan
-time remain unvalidated on a physical device and real photo library. The
-existing performance test is a harness, not a claim about the new model.
+PE-Core's search latency, memory, and projected scan time are now measured on a
+phone, with the retired models kept beside them for comparison. A cell reads
+"not recorded" where that model was never measured for it.
 
-Historical v6 measurements for the retired models are kept for comparison:
-
-| Measurement | MobileCLIP, 14 Plus | MobileCLIP, 14 Pro | SigLIP 2, 14 Plus |
+| Measurement | MobileCLIP S2, 14 Plus | SigLIP 2, 14 Plus | PE-Core-S16-384 |
 | --- | --- | --- | --- |
-| Warm query, end to end | 35.9 ms | 15.6 ms | 22.6 ms |
-| Image embedding, per photo | 26.1 ms | 11.7 ms | 22.2 ms |
-| Cold load and first query | 8.3 s | 3.1 s | 7.0 s |
-| Process footprint | 169.2 MB | 169.6 MB | 550.3 MB |
-| Bundle cost | 193 MB | — | 720 MB |
+| Cold load and first query | 8.3 s | 7.0 s | 3.18 s |
+| Text query, warm | 6.5 ms | not recorded | 3.9 ms |
+| Ranking 30,000 vectors | 2.4 ms | not recorded | 2.1 ms |
+| Warm query, end to end | 35.9 ms | 22.6 ms | 29.4 ms |
+| Image embedding, per photo | 26.1 ms | 22.2 ms | 35.8 ms |
+| Projected inference for 30,000 photos | 13 min | not recorded | 18 min |
+| Process footprint holding the index and both towers | 169.2 MB | 550.3 MB | 111.8 MB |
+| Search matrix, 30,000 x 512 Float32 | 58.6 MB | not recorded | 58.6 MB |
+| Search bundle cost | 193 MB | 720 MB | 166 MB |
+
+`SearchPerformanceTests` produces these: MobileCLIP S2 and SigLIP 2 on an
+iPhone 14 Plus (A15) on 2026-09-05, PE-Core on the owner's iPhone on
+2026-09-19, run twice with all five tests passing. PE-Core's column is the
+first run's medians; the second agreed within 5% on every row. The same
+2026-09-05 run on an iPhone 14 Pro (A16) is recorded in the engineering notes.
+
+Search got faster across the board: cold load fell from 8.3 s to 3.18 s, the
+warm text query from 6.5 ms to 3.9 ms, and the footprint from 169.2 MB to
+111.8 MB — a fifth of SigLIP 2's, and well under the test's 500 MB budget.
+Indexing is the one regression, about 37% slower per photo (26.1 ms to
+35.8 ms), because the tower is fed a 384 px square rather than 256 px; 30,000
+photos are roughly 18 minutes of inference instead of 13, excluding the
+thumbnail loading the shared scan overlaps. All of it times a single ranking
+pass — the label-first path, with its second pass, per-query label fetch, and
+baseline subtraction, is not benchmarked yet.
+
+The whole Release app is 303 MB: PE-Core's two towers are 166 MB (45 MB image,
+121 MB text, compiled) and AuraFace is 125 MB.
 
 Still unrecorded: the long scrollbar endurance run and the accessibility sweep.
 

@@ -31,7 +31,10 @@ nothing at all for every query while computing everything correctly.
 **Simulator numbers for Core ML can invert the answer.** SigLIP measured 2.5×
 slower than MobileCLIP on the Simulator and is faster on an A15. The Mac has
 no Neural Engine, so it does not merely round differently — it ranks two
-models in the wrong order.
+models in the wrong order. The scale is wrong in both directions too: PE-Core
+embeds a photo in 413 ms on the Simulator and 35.8 ms on the phone, and the
+Simulator's 347 MB footprint — the number that read like a memory problem — is
+112 MB on the phone.
 
 **Float16 conversion looked lossy and was not.** The converted image tower
 scored 0.985 cosine against its fp32 reference, which sounds alarming, and it
