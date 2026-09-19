@@ -1,6 +1,6 @@
 # Album Sweep
 
-**A Tinder-style photo cleaner for iOS.** Clear years of camera-roll clutter
+**A photo cleaner for iOS you swipe through.** Clear years of camera-roll clutter
 one swipe at a time — swipe left to mark a photo for deletion, swipe right to
 keep it. Nothing is deleted until you review and confirm, so you can move fast
 without fear.
@@ -9,8 +9,8 @@ Album Sweep runs entirely on your device. There's no account, no upload, and no
 tracking — your library never leaves your phone.
 
 Current version: **6.1** (iOS 17+). The app is called **Album Sweep**. The
-repository is named `PhotoTinder`; the Xcode project, its targets, the module,
-and the bundle identifier all keep `PhotoSwipe` as a codename.
+Xcode project, its targets, the module, and the bundle identifier all keep
+`PhotoSwipe` as a codename.
 
 V6 is finished. What was measured, what was left unmeasured, and what I got
 wrong along the way are in the handoff below and in `LEARNINGS.md`.
@@ -59,7 +59,7 @@ and nothing is uploaded.
 ## Highlights
 
 **The swipe deck**
-* Fast Tinder-style review with direction tint, Keep/Delete stamps, drag-to-tilt,
+* Fast swipe-to-decide review with direction tint, Keep/Delete stamps, drag-to-tilt,
   and multi-step undo (up to 50 swipes back).
 * **Swipe up** keeps the photo and favorites it in Photos, or adds it to an
   album you pick once in Settings. No system prompt; undo reverts it.
@@ -411,7 +411,7 @@ store would let each container migrate the other's tables away on open.
 ## Project Structure
 
 ```
-PhotoTinder/
+<repo root>/
 ├── PhotoSwipe.xcodeproj
 ├── PhotoSwipe/
 │   ├── App/                 # @main entry

@@ -418,7 +418,7 @@ struct SwipeView: View {
         .accessibilityHidden(true)
     }
 
-    /// Stamps that fade in with the swipe — Tinder-style direction cue.
+    /// Stamps that fade in with the swipe, as a direction cue.
     /// Decorative; the underlying card carries the a11y label.
     private var cardStamps: some View {
         HStack {
