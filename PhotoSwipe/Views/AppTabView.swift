@@ -42,6 +42,7 @@ struct AppTabView: View {
     @StateObject private var duplicatesViewModel = DuplicatesViewModel()
     @StateObject private var categoriesViewModel = CategoriesViewModel()
     @StateObject private var searchViewModel = SearchViewModel()
+    @StateObject private var peopleViewModel = PeopleViewModel()
 
     var body: some View {
         TabView(selection: $selection) {
@@ -62,7 +63,9 @@ struct AppTabView: View {
                 .tag(AppTab.search)
         }
         .sheet(isPresented: $showSettings) {
-            SettingsView(service: library, store: reviewStore, stats: statsStore)
+            SettingsView(service: library, store: reviewStore, stats: statsStore,
+                         people: peopleViewModel, search: searchViewModel,
+                         categories: categoriesViewModel)
         }
         // `task(id:)` rather than `onChange`: a link that arrived during
         // onboarding or the splash is already set the first time this shell
@@ -113,7 +116,7 @@ struct AppTabView: View {
 
     private var peopleTab: some View {
         NavigationStack {
-            PeopleView(service: library)
+            PeopleView(service: library, viewModel: peopleViewModel)
                 .toolbar { settingsToolbar }
                 .navigationDestination(for: PersonCluster.self) { cluster in
                     PersonDetailView(cluster: cluster, service: library, store: reviewStore,

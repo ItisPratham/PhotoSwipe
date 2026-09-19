@@ -88,6 +88,20 @@ final class CategoriesViewModel: ObservableObject {
         phase = hasAnyResults ? .results : .idle
     }
 
+    /// Settings deleted the stored labels. Same shape as `cancel`, but the
+    /// buckets go too, so the screen falls back to the explainer rather than
+    /// showing categories whose rows are gone.
+    func forgetStoredData() {
+        queue.cancelAll()
+        isRunQueued = false
+        isRefreshing = false
+        idsByCategory = [:]
+        processed = 0
+        total = 0
+        lastRunLibraryVersion = nil
+        phase = .idle
+    }
+
     private func enqueueRun(using service: PhotoLibraryService, onlyIfStarted: Bool) {
         queuedRunIsConditional = isRunQueued
             ? (queuedRunIsConditional && onlyIfStarted)

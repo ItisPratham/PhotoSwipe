@@ -196,6 +196,38 @@ final class SearchViewModel: ObservableObject {
         }
     }
 
+    /// Settings deleted the stored search index. Stops the indexing pass, drops
+    /// the results, the query and the recent searches, and puts the screen back
+    /// on the consent explainer. Call it with `enabledKey` already false, since
+    /// that is what `initialPhase` reads.
+    func forgetStoredData() {
+        queue.cancelAll()
+        debounce?.cancel()
+        query = ""
+        results = []
+        assets = []
+        labelMatches = [:]
+        matchedLabels = []
+        recentQueries = []
+        UserDefaults.standard.removeObject(forKey: Self.recentsKey)
+        baselineVector = nil
+        isSearching = false
+        isIndexing = false
+        hasIndexedBefore = false
+        loadedLibraryVersion = nil
+        processed = 0
+        total = 0
+        phase = Self.initialPhase(for: embedder.availability)
+    }
+
+    /// Settings deleted the stored people: the chips and any person filter go
+    /// with them, or the filter would keep narrowing results to a cluster that
+    /// no longer exists.
+    func forgetPeople() {
+        people = []
+        selectedPeople = []
+    }
+
     private func enqueueIndex(using service: PhotoLibraryService, onlyIfNeeded: Bool) {
         guard embedder.availability == .ready else {
             phase = .missingModel(embedder.availability)

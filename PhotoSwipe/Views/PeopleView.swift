@@ -6,7 +6,9 @@ import SwiftUI
 /// on the tab's stack in `AppTabView`.
 struct PeopleView: View {
     @ObservedObject var service: PhotoLibraryService
-    @StateObject private var viewModel = PeopleViewModel()
+    /// Owned by `AppTabView`, like Search's, so Settings can reach it to drop
+    /// the clusters when the user deletes their People data.
+    @ObservedObject var viewModel: PeopleViewModel
 
     @State private var showHidden = false
     @State private var showMergeSuggestions = false

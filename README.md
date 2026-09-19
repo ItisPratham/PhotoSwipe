@@ -40,7 +40,9 @@ tab's toolbar.
 **Settings** (gear) holds the read-only **Activity** log, the **Swipe up
 does…** choice (favorite, or add to a chosen album), a replay of the first-run
 tutorial, **Contact support** (pre-fills app and iOS version), **Reset review
-history**, and **Acknowledgements**.
+history**, **Delete People data**, **Delete Search data**, and
+**Acknowledgements**. The two deletes empty that feature's stored analysis and
+switch its opt-in back off, so it asks again before it scans.
 
 Every entry point feeds the same deck engine through a `DeckSource` value, so
 reviewed-skipping, undo, marks, and batch delete behave identically everywhere.

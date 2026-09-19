@@ -250,6 +250,23 @@ final class PeopleViewModel: ObservableObject {
         }
     }
 
+    /// Settings deleted the stored people. Stop the scan first — it is the only
+    /// thing that can still write faces — then drop everything on screen and
+    /// go back to the explainer, so nothing runs again until the user opts in.
+    func forgetStoredData() {
+        queue.cancelAll()
+        isRunQueued = false
+        isRefreshing = false
+        clusters = []
+        hiddenClusters = []
+        mergeSuggestions = []
+        processed = 0
+        total = 0
+        didLoadSavedPeople = false
+        loadedLibraryVersion = nil
+        phase = .idle
+    }
+
     /// Restores a hidden person back into the main grid.
     func unhide(_ personID: String) {
         Task { [weak self] in

@@ -236,6 +236,33 @@ actor IndexStore {
         SearchIndexRevision.advanceLabels()
     }
 
+    /// Settings' "Delete Search data": clears the columns the search and
+    /// categorize passes write, and the metadata saying which model wrote
+    /// them, so both features start from nothing. It is `prepareSearchEmbeddings`
+    /// and `prepareLabels` run together and unconditionally.
+    ///
+    /// The duplicate feature print, byte size, sharpness and aesthetics stay:
+    /// they are Duplicates' and the keeper score's, and share these rows only
+    /// because there is one index file.
+    func deleteSearchAndLabelData() throws {
+        for row in try modelContext.fetch(FetchDescriptor<AssetIndex>()) {
+            row.searchEmbedding = nil
+            row.embeddedAt = nil
+            row.labels = nil
+            row.textCoverage = nil
+            row.isUtility = nil
+            row.hasAnimal = nil
+            row.categorizedAt = nil
+        }
+        for metadata in try modelContext.fetch(FetchDescriptor<IndexMetadata>()) {
+            metadata.searchModelFingerprint = nil
+            metadata.labelsFormVersion = nil
+        }
+        try modelContext.save()
+        SearchIndexRevision.advance()
+        SearchIndexRevision.advanceLabels()
+    }
+
     /// Writes successful image embeddings only. A nil or failed embedding is
     /// intentionally absent from this dictionary and stays retryable.
     func applySearchEmbeddings(_ embeddings: [String: Data], at date: Date) throws {

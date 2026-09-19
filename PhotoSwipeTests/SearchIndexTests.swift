@@ -203,6 +203,56 @@ final class SearchIndexTests: XCTestCase {
         XCTAssertEqual(after, ["a": 0.7, "b": 0.4])
     }
 
+    /// Settings' "Delete Search data" row. The search and label columns share
+    /// their rows with the duplicate index, so this is the test that the row
+    /// clears one and leaves the other alone.
+    func testDeletingSearchDataClearsOnlyTheSearchAndLabelColumns() async throws {
+        let schema = Schema([AssetIndex.self, IndexMetadata.self])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        )
+        let context = ModelContext(container)
+        let row = AssetIndex(localIdentifier: "a", vector: Data([1, 2, 3, 4]), byteSize: 4_096,
+                             scannedAt: .now, sharpness: 0.5, aestheticScore: 0.25)
+        row.labels = "beach:0.700"
+        row.textCoverage = 0.1
+        row.hasAnimal = false
+        row.categorizedAt = .now
+        row.searchEmbedding = Data(repeating: 7, count: 4)
+        row.embeddedAt = .now
+        let metadata = IndexMetadata()
+        metadata.searchModelFingerprint = "pe-core"
+        metadata.labelsFormVersion = IndexStore.labelsFormVersion
+        context.insert(row)
+        context.insert(metadata)
+        try context.save()
+
+        let suite = "delete-search-data-test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.set(true, forKey: SearchViewModel.enabledKey)
+        defaults.set(true, forKey: CategoriesViewModel.enabledKey)
+
+        let store = IndexStore(modelContainer: container)
+        await StoredAnalysis.deleteSearch(in: store, defaults: defaults)
+
+        XCTAssertFalse(defaults.bool(forKey: SearchViewModel.enabledKey),
+                       "Search must ask for consent again")
+        XCTAssertFalse(defaults.bool(forKey: CategoriesViewModel.enabledKey),
+                       "Categories reads the same labels, so it opts out with them")
+        let embedded = try await store.searchEmbeddingCount()
+        XCTAssertEqual(embedded, 0)
+        let categorized = try await store.categorizedCount()
+        XCTAssertEqual(categorized, 0)
+
+        let survivors = try await store.allIndexed()
+        XCTAssertEqual(survivors.count, 1, "the duplicate index keeps its row")
+        XCTAssertEqual(survivors.first?.byteSize, 4_096)
+        XCTAssertEqual(survivors.first?.sharpness, 0.5)
+        XCTAssertEqual(survivors.first?.aestheticScore, 0.25)
+        defaults.removePersistentDomain(forName: suite)
+    }
+
     /// Rows with a nil `labels` string are inserted uncategorized, which is
     /// what a scan that has not reached them yet looks like.
     private static func makeLabelledStore(rows: [(String, String?)]) throws -> IndexStore {
@@ -337,6 +387,47 @@ final class FaceStoreCoverTests: XCTestCase {
         XCTAssertEqual(person?.photoCount, 2)
         let dismissed = try await store.dismissedMergePairs()
         XCTAssertEqual(dismissed, [MergeSuggestion.pairKey("p", "q")])
+    }
+
+    /// Settings' "Delete People data" row: the faces, the people and the names
+    /// go, consent goes with them, and a scan that is still unwinding cannot
+    /// put a batch back into the store that was just emptied.
+    func testDeletingPeopleDataEmptiesTheStoreAndRevokesConsent() async throws {
+        let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self, FaceMetadata.self])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        )
+        let store = FaceStore(modelContainer: container)
+        try await store.prepareFaceEmbeddings(modelFingerprint: "test")
+
+        let faces = [face(in: "a", quality: 0.9)]
+        try await store.insert(faces: faces, scannedAssetIDs: ["a"], at: .now)
+        try await store.applyClustering(
+            newPersons: [PersonSeed(personID: "p", coverAssetID: "a", coverFaceID: faces[0].faceID)],
+            assignments: [faces[0].faceID: "p"],
+            at: .now
+        )
+        try await store.rename(personID: "p", to: "Ada")
+
+        let suite = "delete-people-data-test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.set(true, forKey: FaceStore.scanEnabledKey)
+
+        await StoredAnalysis.deletePeople(in: store, defaults: defaults)
+
+        XCTAssertFalse(defaults.bool(forKey: FaceStore.scanEnabledKey),
+                       "People must ask for consent again before it rescans")
+        let context = ModelContext(container)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<FaceRow>()), 0)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<PersonRow>()), 0,
+                       "the name the user typed lives here")
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ScannedAssetRow>()), 0)
+
+        try await store.insert(faces: faces, scannedAssetIDs: ["a"], at: .now)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<FaceRow>()), 0,
+                       "an in-flight scan batch must not survive the delete")
+        defaults.removePersistentDomain(forName: suite)
     }
 
     private func makeStore() async throws -> FaceStore {

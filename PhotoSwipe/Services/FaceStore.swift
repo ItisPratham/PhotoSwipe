@@ -134,6 +134,10 @@ actor FaceStore {
     /// are preserved. The batch's existing rows are looked up in two chunked
     /// fetches rather than one per face and one per asset.
     func insert(faces: [FaceObservation], scannedAssetIDs: [String], at scannedAt: Date) throws {
+        // `deleteEverything` clears `isPrepared`, so a scan still unwinding
+        // after the user deleted their People data drops its last batch
+        // instead of writing it back into the empty store.
+        guard isPrepared else { return }
         let existingFaces = Dictionary(
             try faceRows(withIDs: faces.map(\.faceID)).map { ($0.faceID, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -230,6 +234,16 @@ actor FaceStore {
         try modelContext.delete(model: PersonRow.self)
         try modelContext.delete(model: ScannedAssetRow.self)
         try modelContext.save()
+    }
+
+    /// Settings' "Delete People data": everything above plus the stored model
+    /// fingerprint, and the store goes back to unprepared so no write lands
+    /// until the next scan's `prepareFaceEmbeddings` arms it again.
+    func deleteEverything() throws {
+        try wipeAll()
+        try modelContext.delete(model: FaceMetadata.self)
+        try modelContext.save()
+        isPrepared = false
     }
 
     /// The person clusters for the People tab, biggest first. Cover falls back
