@@ -220,10 +220,9 @@ and decode of every categorized row, 1.62 s at 30,000 photos of 24 labels.
 Everything else together was 158.9 ms. That fetch is now a labels-to-assets
 postings index built once in the `SearchIndex` actor and rebuilt only when the
 stored labels change, so the query does a dictionary lookup instead. On the
-**Simulator** the full label-first query is **122.6 ms** against 2.7 s before,
-and the one-time build is 3.63 s off the main thread at the same warm-up that
-loads the text tower. Device figures for the new path are still to be
-re-measured; the before column above is the device.
+same 14 Plus the full label-first query is now **55.8 ms** against 1.79 s
+before, beside 30.0 ms for the model-only query, and the one-time build is
+1.79 s off the main thread at the same warm-up that loads the text tower.
 
 The face path is measured on the same phone: AuraFace embeds an aligned face in
 **5.5 ms** (median) after a 3.03 s cold load and first face, and clustering
