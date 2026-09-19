@@ -274,6 +274,200 @@ final class FaceClusterer: Sendable {
     }
 }
 
+#if DEBUG
+// MARK: - DEBUG band diagnostic (fix-58)
+
+extension FaceClusterer {
+
+    /// One person as the band diagnostic sees it. `label` stands in for the
+    /// user-typed name — equal labels mean the owner typed the same name on both
+    /// people, nil means unnamed — so no name, asset id or face id ever reaches
+    /// this function or its output.
+    struct DebugCluster {
+        let label: Int?
+        /// Every face's capture quality, for the size and quality percentiles.
+        let qualities: [Float]
+        /// The person's L2-normalised centroid over *all* their faces — the same
+        /// vector `centroids(of:)` hands the merge suggestions.
+        let centroid: [Float]
+        /// Best-by-quality member embeddings, capped by the caller.
+        let sample: [[Float]]
+    }
+
+    /// The `[people]` report, as lines. Pure: the caller reads the store and
+    /// maps names to ordinals, this only counts.
+    ///
+    /// Pairs are formed over *named* people only — SAME = two people the owner
+    /// gave the same name (so they are one person the grouping split), DIFF =
+    /// two people with different names. Every score is a **cosine similarity
+    /// between L2-normalised vectors** (1 = identical, higher = closer), the one
+    /// convention `assign`, `mergeToFixpoint` and `mergeCandidates` use — never
+    /// a distance.
+    static func debugGroupingReport(clusters: [DebugCluster],
+                                    threshold: Float = FaceClusterer.defaultThreshold,
+                                    maxPairLines: Int = 20) -> [String] {
+        let merge2 = mergeThreshold(for: threshold)
+        let suggest = merge2 - 0.08
+        let sizes = clusters.map { Float($0.qualities.count) }.sorted()
+        let quality = clusters.flatMap(\.qualities).sorted()
+
+        var out: [String] = []
+        out.append(String(format: "[people] persons=%d singletons=%d faces=%.0f "
+                          + "facesPerPerson p10=%.0f p50=%.0f p90=%.0f max=%.0f",
+                          clusters.count, sizes.filter { $0 == 1 }.count, sizes.reduce(0, +),
+                          pct(sizes, 0.10), pct(sizes, 0.50), pct(sizes, 0.90), pct(sizes, 1)))
+        out.append(String(format: "[people] quality p10=%.2f p50=%.2f p90=%.2f | "
+                          + "scores are cosine similarity on L2-normalised embeddings "
+                          + "(1 = identical); assign>=%.3f stage2merge>=%.3f suggestFloor>=%.3f",
+                          pct(quality, 0.10), pct(quality, 0.50), pct(quality, 0.90),
+                          threshold, merge2, suggest))
+
+        // Sweep floors: a small grid around the thresholds in force.
+        let centroidGrid: [Float] = [threshold - 0.10, threshold - 0.05, threshold, merge2]
+        let top3Grid: [Float] = [threshold, threshold + 0.05, threshold + 0.10, threshold + 0.15]
+        let mutualGrid: [Float] = [threshold, merge2]
+        // Both k values, because two compact clusters produce exactly one
+        // mutual-nearest pair: k >= 2 only fires when a cluster is genuinely
+        // multi-modal, which is the case this whole diagnostic is chasing.
+        let mutualKs = [1, 2]
+
+        let named = clusters.indices.filter { clusters[$0].label != nil }
+        var pairs: [DebugPair] = []
+        for x in named.indices {
+            for y in (x + 1)..<named.count {
+                pairs.append(pair(clusters[named[x]], clusters[named[y]],
+                                  a: named[x], b: named[y],
+                                  threshold: threshold, mutualFloors: mutualGrid))
+            }
+        }
+        let same = pairs.filter(\.same)
+        let diff = pairs.filter { !$0.same }
+        let labels = Set(named.compactMap { clusters[$0].label }).count
+        out.append(String(format: "[people] named=%d nameGroups=%d SAMEpairs=%d DIFFpairs=%d "
+                          + "membersPerPerson<=%d",
+                          named.count, labels, same.count, diff.count,
+                          clusters.map(\.sample.count).max() ?? 0))
+        guard !pairs.isEmpty else {
+            out.append("[people] no named pair yet; give every fragment of one person the same name")
+            return out
+        }
+
+        for (tag, set) in [("SAME", same), ("DIFF", diff)] where !set.isEmpty {
+            out.append(band(tag, "centroid  ", set.map(\.centroid)))
+            out.append(band(tag, "top3member", set.map(\.top3)))
+            out.append(band(tag, "fracAbove ", set.map(\.fracAbove)))
+        }
+
+        for floor in centroidGrid {
+            out.append(sweep(String(format: "centroid>=%.3f", floor), same, diff) {
+                $0.centroid >= floor
+            })
+        }
+        for floor in top3Grid {
+            out.append(sweep(String(format: "top3member>=%.3f", floor), same, diff) {
+                $0.top3 >= floor
+            })
+        }
+        for (index, floor) in mutualGrid.enumerated() {
+            for k in mutualKs {
+                out.append(sweep(String(format: "mutualMembers>=%.3f k>=%d", floor, k),
+                                 same, diff) { $0.mutual[index] >= k })
+            }
+        }
+
+        // Furthest-apart SAME pairs first: those are the splits to explain.
+        for entry in same.sorted(by: { $0.centroid < $1.centroid }).prefix(maxPairLines) {
+            let a = clusters[entry.a], b = clusters[entry.b]
+            out.append(String(format: "[people] pair L%d P%02dxP%02d n=%d,%d qmax=%.2f,%.2f "
+                              + "cent=%.3f top3=%.3f frac=%.2f mutual@%.3f=%d",
+                              a.label ?? -1, entry.a, entry.b,
+                              a.qualities.count, b.qualities.count,
+                              a.qualities.max() ?? 0, b.qualities.max() ?? 0,
+                              entry.centroid, entry.top3, entry.fracAbove,
+                              mutualGrid.first ?? threshold, entry.mutual.first ?? 0))
+        }
+        return out
+    }
+
+    // MARK: - DEBUG helpers
+
+    private struct DebugPair {
+        let a: Int, b: Int
+        let same: Bool
+        let centroid: Float
+        /// Mean of the three highest member–member similarities across the pair.
+        let top3: Float
+        /// Fraction of cross member pairs at or above the assignment threshold.
+        let fracAbove: Float
+        /// Mutual-nearest member pairs at or above each floor handed in.
+        let mutual: [Int]
+    }
+
+    private static func pair(_ a: DebugCluster, _ b: DebugCluster,
+                             a index: Int, b other: Int,
+                             threshold: Float, mutualFloors: [Float]) -> DebugPair {
+        var cross: [Float] = []
+        var bestForA = [Float](repeating: -1, count: a.sample.count)
+        var argForA = [Int](repeating: -1, count: a.sample.count)
+        var bestForB = [Float](repeating: -1, count: b.sample.count)
+        var argForB = [Int](repeating: -1, count: b.sample.count)
+        for (i, va) in a.sample.enumerated() {
+            for (j, vb) in b.sample.enumerated() {
+                let s = sim(va, vb)
+                cross.append(s)
+                if s > bestForA[i] { bestForA[i] = s; argForA[i] = j }
+                if s > bestForB[j] { bestForB[j] = s; argForB[j] = i }
+            }
+        }
+        let top = cross.sorted(by: >).prefix(3)
+        let mutual = mutualFloors.map { floor in
+            a.sample.indices.filter { i in
+                let j = argForA[i]
+                return j >= 0 && argForB[j] == i && bestForA[i] >= floor
+            }.count
+        }
+        return DebugPair(
+            a: index, b: other,
+            same: a.label != nil && a.label == b.label,
+            centroid: sim(a.centroid, b.centroid),
+            top3: top.isEmpty ? -1 : top.reduce(0, +) / Float(top.count),
+            fracAbove: cross.isEmpty ? 0
+                : Float(cross.filter { $0 >= threshold }.count) / Float(cross.count),
+            mutual: mutual
+        )
+    }
+
+    private static func band(_ tag: String, _ what: String, _ values: [Float]) -> String {
+        let v = values.sorted()
+        return String(format: "[people] %@ %@ n=%d min=%.3f p10=%.3f p50=%.3f p90=%.3f max=%.3f",
+                      tag, what, v.count,
+                      pct(v, 0), pct(v, 0.10), pct(v, 0.50), pct(v, 0.90), pct(v, 1))
+    }
+
+    private static func sweep(_ rule: String,
+                              _ same: [DebugPair], _ diff: [DebugPair],
+                              _ merges: (DebugPair) -> Bool) -> String {
+        String(format: "[people] would-merge %@ same=%d/%d diff=%d/%d",
+               rule, same.filter(merges).count, same.count,
+               diff.filter(merges).count, diff.count)
+    }
+
+    /// Nearest-rank percentile of an already-sorted array.
+    private static func pct(_ sorted: [Float], _ p: Double) -> Float {
+        guard !sorted.isEmpty else { return 0 }
+        let i = Int((Double(sorted.count - 1) * p).rounded())
+        return sorted[min(max(i, 0), sorted.count - 1)]
+    }
+
+    private static func sim(_ a: [Float], _ b: [Float]) -> Float {
+        guard a.count == b.count, !a.isEmpty else { return -1 }
+        var s: Float = 0
+        vDSP_dotpr(a, 1, b, 1, &s, vDSP_Length(a.count))
+        return s
+    }
+}
+#endif
+
 /// A growing cluster: the summed embedding (for a running centroid), its member
 /// face ids, and the highest-quality face seen (used as the cover).
 private final class Bucket {

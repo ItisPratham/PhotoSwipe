@@ -27,6 +27,115 @@ final class FaceStoreMigrationTests: XCTestCase {
     }
 }
 
+#if DEBUG
+/// The DEBUG band diagnostic (fix-58) on planted labels: one identity split
+/// across two people the owner named the same, plus a second identity with a
+/// different name. The SAME band has to sit above the DIFF band, and the sweep
+/// has to merge the one SAME pair and neither DIFF pair.
+final class FaceGroupingDiagnosticTests: XCTestCase {
+    private static let dimension = 512
+
+    func testSameBandSitsAboveDiffBandOnPlantedLabels() throws {
+        let identityA = Self.unitVector()
+        let identityB = Self.unitVector()
+        // Two sub-modes of A, 0.35 off its centre in different directions: a
+        // person the greedy stage-1 pass splits by pose or lighting.
+        let clusters = [
+            Self.cluster(label: 0, around: Self.blend(identityA, Self.unitVector(), 0.35), count: 8),
+            Self.cluster(label: 0, around: Self.blend(identityA, Self.unitVector(), 0.35), count: 4),
+            Self.cluster(label: 1, around: identityB, count: 6),
+        ]
+
+        let lines = FaceClusterer.debugGroupingReport(clusters: clusters)
+        print(lines.joined(separator: "\n"))
+
+        let overview = try XCTUnwrap(lines.first)
+        XCTAssertTrue(overview.contains("persons=3"), overview)
+        XCTAssertTrue(overview.contains("faces=18"), overview)
+        XCTAssertTrue(try XCTUnwrap(lines.first { $0.contains("SAMEpairs=") })
+            .contains("SAMEpairs=1 DIFFpairs=2"))
+
+        // The bands, from the owner's own labels: every same-name score above
+        // every different-name score.
+        for score in ["centroid", "top3member"] {
+            let sameMin = try Self.value("min=", in: lines, tag: "SAME", score: score)
+            let diffMax = try Self.value("max=", in: lines, tag: "DIFF", score: score)
+            XCTAssertGreaterThan(sameMin, diffMax, "\(score): SAME band overlaps DIFF")
+        }
+
+        // Well-separated identities, so no rule should merge a DIFF pair, and
+        // every rule except the k>=2 mutual one should catch the split. Two
+        // compact clusters have exactly one mutual-nearest member pair, so
+        // k>=2 is expected to miss here; on a real multi-modal person it is the
+        // rule worth reading.
+        let sweeps = lines.filter { $0.contains("would-merge") }
+        XCTAssertEqual(sweeps.count, 12)
+        for line in sweeps {
+            XCTAssertTrue(line.contains("diff=0/2"), line)
+            guard !line.contains("k>=2") else { continue }
+            XCTAssertTrue(line.contains("same=1/1"), line)
+        }
+        XCTAssertEqual(lines.filter { $0.contains("] pair L") }.count, 1)
+    }
+
+    /// Never prints a name: the labels are ordinals and the people are indices.
+    func testReportCarriesNoIdentifiers() {
+        let lines = FaceClusterer.debugGroupingReport(clusters: [
+            Self.cluster(label: 0, around: Self.unitVector(), count: 2),
+            Self.cluster(label: 0, around: Self.unitVector(), count: 2),
+        ])
+        for line in lines {
+            XCTAssertTrue(line.hasPrefix("[people] "), line)
+        }
+    }
+
+    // MARK: - Helpers
+
+    private static func cluster(label: Int, around centre: [Float],
+                                count: Int) -> FaceClusterer.DebugCluster {
+        let members = (0..<count).map { _ in blend(centre, unitVector(), 0.12) }
+        return FaceClusterer.DebugCluster(
+            label: label,
+            qualities: (0..<count).map { Float($0) / Float(count) },
+            centroid: FaceEmbedder.l2normalized(mean(members)),
+            sample: members
+        )
+    }
+
+    /// `base` pulled `weight` of the way toward `other`, re-normalised.
+    private static func blend(_ base: [Float], _ other: [Float], _ weight: Float) -> [Float] {
+        var scale = weight
+        var out = [Float](repeating: 0, count: base.count)
+        vDSP_vsma(other, 1, &scale, base, 1, &out, 1, vDSP_Length(base.count))
+        return FaceEmbedder.l2normalized(out)
+    }
+
+    private static func mean(_ vectors: [[Float]]) -> [Float] {
+        var sum = [Float](repeating: 0, count: dimension)
+        for vector in vectors {
+            vDSP_vadd(sum, 1, vector, 1, &sum, 1, vDSP_Length(dimension))
+        }
+        var divisor = Float(vectors.count)
+        var out = [Float](repeating: 0, count: dimension)
+        vDSP_vsdiv(sum, 1, &divisor, &out, 1, vDSP_Length(dimension))
+        return out
+    }
+
+    private static func unitVector() -> [Float] {
+        FaceEmbedder.l2normalized((0..<dimension).map { _ in Float.random(in: -1...1) })
+    }
+
+    /// Reads one `key=` number out of the `tag` band line for `score`.
+    private static func value(_ key: String, in lines: [String],
+                              tag: String, score: String) throws -> Float {
+        let line = try XCTUnwrap(lines.first { $0.contains("] \(tag) \(score)") },
+                                 "no \(tag) \(score) line")
+        let token = try XCTUnwrap(line.split(separator: " ").first { $0.hasPrefix(key) }, line)
+        return try XCTUnwrap(Float(token.dropFirst(key.count)), line)
+    }
+}
+#endif
+
 /// People's half of the v6 numbers, which `SearchPerformanceTests` never
 /// covered: what AuraFace costs per face, and what grouping costs per library.
 ///

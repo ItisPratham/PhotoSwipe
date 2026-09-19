@@ -49,6 +49,11 @@ final class PeopleViewModel: ObservableObject {
     /// The `libraryVersion` the clusters on screen were read at; nil until the
     /// first read, so opening the tab always re-reads once.
     private var loadedLibraryVersion: Int?
+    #if DEBUG
+    /// The last band report printed, so a reload that changed nothing stays
+    /// quiet in the console.
+    private var lastGroupingReport = ""
+    #endif
 
     // MARK: - Entry points
 
@@ -204,6 +209,9 @@ final class PeopleViewModel: ObservableObject {
         hiddenClusters = all.filter { $0.isHidden }
         phase = (clusters.isEmpty && hiddenClusters.isEmpty) ? .empty : .results
         await refreshMergeSuggestions()
+        #if DEBUG
+        await logGroupingBands(all)
+        #endif
     }
 
     /// Centroid pairs near the merge floor, minus hidden people and pairs
@@ -266,6 +274,68 @@ final class PeopleViewModel: ObservableObject {
         loadedLibraryVersion = nil
         phase = .idle
     }
+
+    #if DEBUG
+    // MARK: - DEBUG band diagnostic (fix-58)
+
+    /// Best-quality faces compared per person. The member scores only need
+    /// enough faces to be stable, and this is the term the cost is quadratic in.
+    private static let debugSampleCap = 12
+    /// Above this many people the pass is skipped rather than slowing a Debug
+    /// build down; raise it if a bigger library has to be measured.
+    private static let debugPersonCap = 800
+
+    /// Prints the SAME/DIFF similarity bands read off the owner's own names.
+    /// The labelling tool is the app: name every fragment of one person the same
+    /// name, and each pair of same-named people is a SAME pair here, while two
+    /// different names are a DIFF pair. One block per load, and only when the
+    /// numbers changed.
+    ///
+    /// ponytail: O(named pairs × sample²) dot products with the sample capped at
+    /// `debugSampleCap` faces per person, skipped above `debugPersonCap` people,
+    /// and both the embedding read and the arithmetic off the main actor. The
+    /// read is the one the incremental scan already does per run.
+    private func logGroupingBands(_ all: [PersonCluster]) async {
+        guard all.count > 1, all.count <= Self.debugPersonCap else { return }
+        let names = all.reduce(into: [String: String]()) { names, cluster in
+            let trimmed = cluster.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !trimmed.isEmpty { names[cluster.personID] = trimmed.lowercased() }
+        }
+        guard names.count > 1 else { return }
+        let store = await FaceStore.shared()
+        guard let faces = try? await store.clusteredFaces(), !faces.isEmpty else { return }
+
+        let order = all.map(\.personID)
+        let cap = Self.debugSampleCap
+        let lines = await Task.detached(priority: .utility) { () -> [String] in
+            // Name → ordinal, so a label in the output is an index and the name
+            // the owner typed never leaves this closure.
+            let labels = Dictionary(uniqueKeysWithValues:
+                Set(names.values).sorted().enumerated().map { ($1, $0) })
+            var members: [String: [FaceObservation]] = [:]
+            for face in faces {
+                guard let pid = face.personID else { continue }
+                members[pid, default: []].append(face)
+            }
+            let centroids = FaceClusterer.centroids(of: faces)
+            let input: [FaceClusterer.DebugCluster] = order.compactMap { pid in
+                guard let faces = members[pid], let centroid = centroids[pid] else { return nil }
+                return FaceClusterer.DebugCluster(
+                    label: names[pid].flatMap { labels[$0] },
+                    qualities: faces.map(\.quality),
+                    centroid: centroid,
+                    sample: faces.sorted { $0.quality > $1.quality }.prefix(cap).map(\.embedding)
+                )
+            }
+            return FaceClusterer.debugGroupingReport(clusters: input)
+        }.value
+
+        let report = lines.joined(separator: "\n")
+        guard report != lastGroupingReport else { return }
+        lastGroupingReport = report
+        print(report)
+    }
+    #endif
 
     /// Restores a hidden person back into the main grid.
     func unhide(_ personID: String) {
