@@ -2,6 +2,7 @@ import Accelerate
 import CoreGraphics
 import CoreML
 import SwiftData
+import UIKit
 import XCTest
 @testable import PhotoSwipe
 
@@ -107,6 +108,88 @@ final class FacePerformanceTests: XCTestCase {
         }
     }
 
+    // MARK: - Sustained load
+
+    /// Opt-in probe of what a first full-library index does to the phone, for
+    /// the owner's own understanding rather than for CI: it loops the real
+    /// per-photo inference for N minutes and prints the thermal state and the
+    /// throughput next to each other, so throttling shows up as photos per
+    /// second falling as the state climbs.
+    ///
+    /// Skipped unless `PHOTOSWIPE_THERMAL_MINUTES` is set. `xcodebuild` forwards
+    /// its **own** environment variables prefixed `TEST_RUNNER_` to the test
+    /// process with the prefix stripped — as a trailing `TEST_RUNNER_…=10`
+    /// argument it is only a build setting and never reaches the test, which is
+    /// checked: the variable has to lead the command.
+    ///
+    /// ```
+    /// TEST_RUNNER_PHOTOSWIPE_THERMAL_MINUTES=10 \
+    ///   xcodebuild -project PhotoSwipe.xcodeproj -scheme PhotoSwipe \
+    ///   -destination 'platform=iOS,name=<the iPhone>' \
+    ///   -only-testing:PhotoSwipeTests/FacePerformanceTests/testSustainedIndexingLoad \
+    ///   test
+    /// ```
+    ///
+    /// A cable-connected run charges the phone, so the battery figures only
+    /// mean something over wireless debugging; the thermal state and the
+    /// throughput are valid either way. One `[thermal]` line every 30 s.
+    ///
+    /// The load is the three models the scan runs per photo — the image tower
+    /// at its real input size, the Vision index pass (feature print, sharpness,
+    /// aesthetics, classify/animals/text) on a working-size image, and AuraFace
+    /// on an aligned face. Face *detection* is not driven: it needs a photo
+    /// with a face in it, and the synthetic image has none.
+    func testSustainedIndexingLoad() async throws {
+        let minutes = ProcessInfo.processInfo.environment["PHOTOSWIPE_THERMAL_MINUTES"]
+            .flatMap(Double.init)
+        try XCTSkipUnless(
+            minutes != nil,
+            "Opt-in: lead the xcodebuild command with "
+            + "TEST_RUNNER_PHOTOSWIPE_THERMAL_MINUTES=10 to run this."
+        )
+        let embedder = SearchEmbedder(bundle: .main)
+        try XCTSkipUnless(
+            embedder.availability == .ready && FaceEmbedder.installedFingerprint() != nil,
+            "The search or AuraFace packages are not installed in this build; nothing to load with."
+        )
+
+        let towerImage = try Self.image(side: SearchEmbedder.imageSide)
+        let visionImage = try Self.image(side: Self.workingImageSide)
+        let alignedFace = try Self.alignedInput()
+        let faceEmbedder = FaceEmbedder.shared
+        await MainActor.run { UIDevice.current.isBatteryMonitoringEnabled = true }
+
+        let clock = ContinuousClock()
+        let start = clock.now
+        var lastReport = start
+        var photos = 0
+        var photosAtLastReport = 0
+        print("[thermal] 0s: \(await Self.stateLine()), running for \(minutes ?? 0) minutes")
+
+        while Self.seconds(start.duration(to: clock.now)) < (minutes ?? 0) * 60 {
+            _ = try await embedder.imageEmbedding(for: towerImage)
+            _ = try await IndexVisionProcessor.shared.indexedAsset(
+                localIdentifier: "thermal-\(photos)", image: visionImage,
+                byteSize: 0, includeCategories: true
+            )
+            _ = faceEmbedder.embed(alignedFace)
+            photos += 1
+
+            let now = clock.now
+            let window = Self.seconds(lastReport.duration(to: now))
+            guard window >= 30 else { continue }
+            let elapsed = Self.seconds(start.duration(to: now))
+            print(String(format: "[thermal] %.0fs: %@, %.2f photos/s over the window, "
+                         + "%.2f cumulative (%d photos)",
+                         elapsed, await Self.stateLine(),
+                         Double(photos - photosAtLastReport) / window,
+                         Double(photos) / elapsed, photos))
+            lastReport = now
+            photosAtLastReport = photos
+        }
+        XCTAssertGreaterThan(photos, 0, "the probe never completed a photo's worth of work")
+    }
+
     // MARK: - Deletion
 
     /// What one deletion costs the face index. Until this run People swept the
@@ -175,6 +258,51 @@ final class FacePerformanceTests: XCTestCase {
         // Matches the metadata row above, so nothing is wiped.
         try await store.prepareFaceEmbeddings(modelFingerprint: fingerprint)
         return (store, assetIDs)
+    }
+
+    /// `FaceIndexService.workingImageSize`, which is private to it: the size
+    /// the scan hands Vision per photo.
+    private static let workingImageSide = 1024
+
+    /// Thermal state, Low Power Mode and battery, in one line.
+    @MainActor
+    private static func stateLine() -> String {
+        let info = ProcessInfo.processInfo
+        let level = UIDevice.current.batteryLevel
+        let battery = level < 0 ? "unknown" : String(format: "%.0f%%", level * 100)
+        let thermal: String
+        switch info.thermalState {
+        case .nominal: thermal = "nominal"
+        case .fair: thermal = "fair"
+        case .serious: thermal = "serious"
+        case .critical: thermal = "critical"
+        @unknown default: thermal = "unknown"
+        }
+        let charge: String
+        switch UIDevice.current.batteryState {
+        case .charging: charge = "charging"
+        case .full: charge = "full"
+        case .unplugged: charge = "unplugged"
+        default: charge = "unknown"
+        }
+        return "thermal \(thermal), lowPowerMode \(info.isLowPowerModeEnabled), "
+            + "battery \(battery) \(charge)"
+    }
+
+    private static func seconds(_ duration: Duration) -> Double {
+        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    }
+
+    /// A flat sRGB square. Content is irrelevant to what the models cost.
+    private static func image(side: Int) throws -> CGImage {
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setFillColor(red: 0.3, green: 0.6, blue: 0.4, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+        return try XCTUnwrap(context.makeImage())
     }
 
     /// `count` faces drawn around `identities` near-orthogonal centroids.
