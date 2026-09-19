@@ -69,6 +69,16 @@ enum FaceAligner {
         return ctx.makeImage()
     }
 
+    #if DEBUG
+    /// Where the warp is supposed to land the five landmarks, in the crop's
+    /// own top-left display coordinates. Drawn over a crop from
+    /// `debugAlignedCGImage`, the dots should sit on the two eyes, the nose
+    /// tip and the two mouth corners.
+    static let debugTemplatePoints: [CGPoint] = template.map {
+        CGPoint(x: $0.x, y: CGFloat(side) - $0.y)
+    }
+    #endif
+
     // MARK: - Landmarks → 5 ordered source points
 
     private static func sourcePoints(for observation: VNFaceObservation,

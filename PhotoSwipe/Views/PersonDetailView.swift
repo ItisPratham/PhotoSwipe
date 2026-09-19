@@ -1,4 +1,7 @@
 import SwiftUI
+#if DEBUG
+import Vision
+#endif
 
 /// A person's detail screen. Photos are grouped by calendar day (newest-first
 /// by default). Each date section has a swipe-this-day button. The "Clean all"
@@ -26,6 +29,9 @@ struct PersonDetailView: View {
     /// still animating away can leave the destination blank.
     @State private var alsoWithPick: PersonCluster?
     @State private var alsoWithRoute: AppRoute?
+    #if DEBUG
+    @State private var showAlignedCrops = false
+    #endif
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
 
@@ -98,6 +104,13 @@ struct PersonDetailView: View {
             } message: {
                 Text(candidateErrorMessage ?? "Please try again.")
             }
+            #if DEBUG
+            .sheet(isPresented: $showAlignedCrops) {
+                AlignedCropsView(personID: viewModel.personID,
+                                 photoIDs: viewModel.photoIDs,
+                                 service: service)
+            }
+            #endif
     }
 
     // MARK: - Body
@@ -235,6 +248,13 @@ struct PersonDetailView: View {
                 } label: {
                     Label("Hide person", systemImage: "eye.slash")
                 }
+                #if DEBUG
+                Button {
+                    showAlignedCrops = true
+                } label: {
+                    Label("Aligned crops", systemImage: "square.grid.3x3")
+                }
+                #endif
             } label: {
                 Label("Person options", systemImage: "ellipsis.circle")
                     .labelStyle(.iconOnly)
@@ -338,3 +358,165 @@ private struct MergeRow: View {
         }
     }
 }
+
+#if DEBUG
+// MARK: - DEBUG aligned crops (fix-59)
+
+/// The 112×112 crops the embedder is actually fed for this person, so a bad
+/// warp can be caught by eye instead of inferred from cluster numbers. Same
+/// landmarks and same transform as the embedding path, via
+/// `FaceAligner.debugAlignedCGImage`; the green rings mark where the ArcFace
+/// template puts the two eyes, the nose tip and the two mouth corners, so on a
+/// correct crop each ring sits on that feature. Nothing is stored and nothing
+/// here compiles into Release.
+private struct AlignedCropsView: View {
+    let personID: String
+    let photoIDs: [String]
+    let service: PhotoLibraryService
+    @Environment(\.dismiss) private var dismiss
+
+    /// ponytail: the first 24 of the person's photos, one working-image decode
+    /// and one Vision landmark pass each, off the main actor, nothing cached.
+    /// Raise it if 24 crops are not enough to judge the alignment.
+    private static let photoLimit = 24
+    /// Detection and alignment both happen at `FaceIndexService`'s working
+    /// size, which is private to it. Same number here so the crop matches the
+    /// one that was embedded.
+    private static let workingImageSide: CGFloat = 1024
+    /// How far a detected box may sit from a stored one and still count as the
+    /// same face, in normalised image units. Keeps a group photo from showing
+    /// everyone else's crops.
+    private static let matchTolerance: CGFloat = 0.05
+
+    @State private var crops: [AlignedCrop] = []
+    @State private var isLoading = true
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isLoading {
+                    ProgressView()
+                        .controlSize(.large)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if crops.isEmpty {
+                    ContentUnavailableView(
+                        "No crops",
+                        systemImage: "face.dashed",
+                        description: Text("Vision found no landmarks in this person's photos.")
+                    )
+                } else {
+                    ScrollView {
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(crops) { crop in cell(crop) }
+                        }
+                        .padding(Theme.Spacing.screenMargin)
+                    }
+                }
+            }
+            .navigationTitle("Aligned crops")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .task { await load() }
+    }
+
+    private func cell(_ crop: AlignedCrop) -> some View {
+        VStack(spacing: 4) {
+            Image(decorative: crop.image, scale: 1)
+                .resizable()
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    GeometryReader { geometry in
+                        let scale = geometry.size.width / CGFloat(FaceEmbedder.inputSide)
+                        ForEach(Array(FaceAligner.debugTemplatePoints.enumerated()), id: \.offset) {
+                            _, point in
+                            Circle()
+                                .strokeBorder(.green, lineWidth: 1)
+                                .frame(width: 8, height: 8)
+                                .position(x: point.x * scale, y: point.y * scale)
+                        }
+                    }
+                }
+            Text(crop.caption)
+                .font(.caption2.monospaced())
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: - Loading
+
+    private func load() async {
+        let store = await FaceStore.shared()
+        let mine = ((try? await store.clusteredFaces()) ?? []).filter { $0.personID == personID }
+        var stored: [String: [(box: CGRect, quality: Float)]] = [:]
+        for face in mine {
+            stored[face.localIdentifier, default: []].append((face.boundingBox, face.quality))
+        }
+        let assets = await service.fetchAssets(withIDs: Set(photoIDs.prefix(Self.photoLimit)))
+        crops = await Task.detached(priority: .userInitiated) {
+            await Self.render(assets: assets, stored: stored)
+        }.value
+        isLoading = false
+    }
+
+    private static func render(assets: [PhotoAsset],
+                               stored: [String: [(box: CGRect, quality: Float)]])
+    async -> [AlignedCrop] {
+        var out: [AlignedCrop] = []
+        for asset in assets {
+            guard let faces = stored[asset.id], !faces.isEmpty,
+                  let image = await PhotoKitImages.workingImage(
+                      for: asset.phAsset, side: workingImageSide, resizeMode: .exact)
+            else { continue }
+            let imageSize = CGSize(width: image.width, height: image.height)
+            let request = VNDetectFaceLandmarksRequest()
+            let handler = VNImageRequestHandler(cgImage: image, options: [:])
+            guard (try? handler.perform([request])) != nil else { continue }
+
+            for observation in request.results ?? [] {
+                let centre = CGPoint(x: observation.boundingBox.midX,
+                                     y: observation.boundingBox.midY)
+                guard let match = faces.min(by: {
+                    distance($0.box, centre) < distance($1.box, centre)
+                }), distance(match.box, centre) < matchTolerance,
+                      let crop = FaceAligner.debugAlignedCGImage(
+                          cgImage: image, imageSize: imageSize, observation: observation)
+                else { continue }
+                out.append(AlignedCrop(id: "\(asset.id)#\(out.count)",
+                                       image: crop,
+                                       caption: caption(quality: match.quality,
+                                                        observation: observation)))
+            }
+        }
+        return out
+    }
+
+    private static func distance(_ box: CGRect, _ point: CGPoint) -> CGFloat {
+        hypot(box.midX - point.x, box.midY - point.y)
+    }
+
+    /// Capture quality as stored, then roll and yaw in degrees where Vision
+    /// reported them. A crop whose eyes are not level at a roll near zero is
+    /// the warp being wrong, not the pose.
+    private static func caption(quality: Float, observation: VNFaceObservation) -> String {
+        func degrees(_ value: NSNumber?) -> String {
+            guard let value else { return "--" }
+            return String(format: "%.0f", value.doubleValue * 180 / .pi)
+        }
+        return String(format: "q%.2f r%@ y%@", quality,
+                      degrees(observation.roll), degrees(observation.yaw))
+    }
+
+    private struct AlignedCrop: Identifiable, @unchecked Sendable {
+        let id: String
+        let image: CGImage
+        let caption: String
+    }
+}
+#endif
