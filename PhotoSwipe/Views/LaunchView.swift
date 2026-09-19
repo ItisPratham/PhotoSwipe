@@ -91,7 +91,7 @@ struct LaunchView: View {
     }
 
     private var wordmark: some View {
-        Text("PhotoSwipe")
+        Text("Album Sweep")
             .font(.title2.weight(.semibold))
             .foregroundStyle(.primary)
     }

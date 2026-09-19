@@ -21,7 +21,7 @@ struct PhotoSwipeSummaryWidget: Widget {
             SummaryWidgetView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
-        .configurationDisplayName("PhotoSwipe")
+        .configurationDisplayName("Album Sweep")
         .description("Space freed this month, photos waiting to be deleted, and your swipe streak.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
@@ -102,7 +102,7 @@ struct SummaryWidgetView: View {
             Image(systemName: "wand.and.stars")
                 .font(.title3)
                 .foregroundStyle(.tint)
-            Text("Open PhotoSwipe to update")
+            Text("Open Album Sweep to update")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

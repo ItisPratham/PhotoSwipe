@@ -109,7 +109,7 @@ struct SettingsView: View {
                 Button("Reset", role: .destructive, action: store.resetAll)
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Everything you've kept or marked comes back into the deck. This only clears PhotoSwipe's own tracking; your Photos library isn't touched.")
+                Text("Everything you've kept or marked comes back into the deck. This only clears Album Sweep's own tracking; your Photos library isn't touched.")
             }
         }
     }

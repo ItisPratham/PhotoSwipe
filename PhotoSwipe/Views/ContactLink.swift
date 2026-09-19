@@ -10,7 +10,7 @@ enum ContactLink {
     static func makeSupportURL() -> URL? {
         let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "?"
         let iosVersion = UIDevice.current.systemVersion
-        let subject = "PhotoSwipe Support (v\(appVersion), iOS \(iosVersion))"
+        let subject = "Album Sweep Support (v\(appVersion), iOS \(iosVersion))"
         let encoded = subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
             ?? subject
         return URL(string: "mailto:\(supportAddress)?subject=\(encoded)")

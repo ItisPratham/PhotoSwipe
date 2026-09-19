@@ -46,7 +46,7 @@ struct SearchView: View {
             ContentUnavailableView {
                 Label("Search your photos", systemImage: "magnifyingglass")
             } description: {
-                Text("PhotoSwipe can create an on-device search index. Nothing leaves your device.")
+                Text("Album Sweep can create an on-device search index. Nothing leaves your device.")
             } actions: {
                 Button("Index my library") { viewModel.startIndex(using: service) }
                     .buttonStyle(.borderedProminent)

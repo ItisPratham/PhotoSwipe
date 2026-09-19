@@ -14,7 +14,7 @@ import UIKit
 /// `OpenURLIntent` would do this declaratively; this release targets 17.0.)
 struct StartCleaningIntent: AppIntent {
     static var title: LocalizedStringResource = "Start Cleaning"
-    static var description = IntentDescription("Opens PhotoSwipe on a deck of photos to review.")
+    static var description = IntentDescription("Opens Album Sweep on a deck of photos to review.")
     static var openAppWhenRun = true
 
     @Parameter(title: "Deck", description: "Which photos to clean. Leave empty for everything.")
@@ -29,7 +29,7 @@ struct StartCleaningIntent: AppIntent {
 
 struct SpaceFreedIntent: AppIntent {
     static var title: LocalizedStringResource = "Check Space Freed"
-    static var description = IntentDescription("Reports how much space PhotoSwipe has reclaimed.")
+    static var description = IntentDescription("Reports how much space Album Sweep has reclaimed.")
     /// Read-only: answers without showing the app.
     static var openAppWhenRun = false
 
@@ -74,7 +74,7 @@ enum IntentSummaryError: Swift.Error, CustomLocalizedStringResourceConvertible {
     case unavailable
 
     var localizedStringResource: LocalizedStringResource {
-        "Open PhotoSwipe once so it can share your cleanup summary."
+        "Open Album Sweep once so it can share your cleanup summary."
     }
 }
 

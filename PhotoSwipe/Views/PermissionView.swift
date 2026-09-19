@@ -47,11 +47,11 @@ struct PermissionView: View {
     private var explanation: String {
         switch state {
         case .limited:
-            return "PhotoSwipe can only see the photos you picked. Finding duplicates, the biggest files, the people in your photos, and searching all have to look at the whole library, so PhotoSwipe needs Full Access. Choose Full Access in Settings — everything is processed on your phone, and your photos never leave your device."
+            return "Album Sweep can only see the photos you picked. Finding duplicates, the biggest files, the people in your photos, and searching all have to look at the whole library. Choose Full Access in Settings. Everything is worked out on your phone, and your photos never leave your device."
         case .blocked:
-            return "PhotoSwipe needs full access to your library to let you swipe through and delete photos. Please enable Full Access in Settings."
+            return "Album Sweep needs full access to your library to let you swipe through and delete photos. Please enable Full Access in Settings."
         case .undetermined, .authorized:
-            return "PhotoSwipe lets you swipe through your library to clear out photos you no longer want. Grant full access to get started. Your photos never leave your device."
+            return "Album Sweep lets you swipe through your library to clear out photos you no longer want. Grant full access to get started. Your photos never leave your device."
         }
     }
 

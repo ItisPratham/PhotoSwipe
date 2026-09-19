@@ -1,15 +1,16 @@
-# PhotoSwipe
+# Album Sweep
 
 **A Tinder-style photo cleaner for iOS.** Clear years of camera-roll clutter
 one swipe at a time — swipe left to mark a photo for deletion, swipe right to
 keep it. Nothing is deleted until you review and confirm, so you can move fast
 without fear.
 
-PhotoSwipe runs entirely on your device. There's no account, no upload, and no
+Album Sweep runs entirely on your device. There's no account, no upload, and no
 tracking — your library never leaves your phone.
 
-Current version: **6.1** (iOS 17+). The repository is named `PhotoTinder`;
-the app, target, and bundle identifier are `PhotoSwipe`.
+Current version: **6.1** (iOS 17+). The app is called **Album Sweep**. The
+repository is named `PhotoTinder`; the Xcode project, its targets, the module,
+and the bundle identifier all keep `PhotoSwipe` as a codename.
 
 V6 is finished. What was measured, what was left unmeasured, and what I got
 wrong along the way are in the handoff below and in `LEARNINGS.md`.
@@ -104,10 +105,10 @@ and nothing is uploaded.
   a seven-day activity strip and a Clean link. An extension can't read the app's
   own files, so the app writes a small summary to a shared App Group container
   and the widget reads that. If the summary isn't there yet it says "Open
-  PhotoSwipe to update" instead of showing zeroes it can't stand behind.
-* **Siri and Shortcuts**: "Start cleaning in PhotoSwipe" (Screenshots, Biggest
+  Album Sweep to update" instead of showing zeroes it can't stand behind.
+* **Siri and Shortcuts**: "Start cleaning in Album Sweep" (Screenshots, Biggest
   files and Duplicates work as starting points too), "How much space have I
-  freed with PhotoSwipe", "How many photos are marked in PhotoSwipe". The two
+  freed with Album Sweep", "How many photos are marked in Album Sweep". The two
   questions answer straight from that summary, without opening the app or
   touching your library.
 * **Deep links**: `photoswipe://clean`, with `?entry=screenshots`,
@@ -118,7 +119,7 @@ and nothing is uploaded.
 **Safe, batched deletion**
 * Swiping only *marks* photos. A **Review** screen lets you spare anything before
   a single confirmed batch delete.
-* After deleting, PhotoSwipe shows the space reclaimed and logs every batch in a
+* After deleting, Album Sweep shows the space reclaimed and logs every batch in a
   read-only **Activity** history.
 
 ## Search
@@ -256,7 +257,7 @@ V6 is closed. Nothing follows it.
 ## Why deletion is batched
 
 iOS never lets an app silently delete photos — every deletion is confirmed
-through the system Photos dialog, by design. So PhotoSwipe marks as you swipe,
+through the system Photos dialog, by design. So Album Sweep marks as you swipe,
 then deletes the whole batch behind **one** system prompt. Deleted photos go to
 the system's *Recently Deleted*, recoverable for ~30 days.
 
