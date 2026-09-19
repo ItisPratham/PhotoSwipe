@@ -24,7 +24,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLName</key>
-			<string>com.phototinder.PhotoSwipe.clean</string>
+			<string>com.prathamshah.albumsweep.clean</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>photoswipe</string>

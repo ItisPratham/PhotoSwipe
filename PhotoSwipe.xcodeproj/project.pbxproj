@@ -837,7 +837,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.phototinder.PhotoSwipe;
+				PRODUCT_BUNDLE_IDENTIFIER = com.prathamshah.albumsweep;
 				PRODUCT_NAME = PhotoSwipe;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -861,7 +861,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.phototinder.PhotoSwipe.Widget;
+				PRODUCT_BUNDLE_IDENTIFIER = com.prathamshah.albumsweep.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -884,7 +884,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.phototinder.PhotoSwipe;
+				PRODUCT_BUNDLE_IDENTIFIER = com.prathamshah.albumsweep;
 				PRODUCT_NAME = PhotoSwipe;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -903,7 +903,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.phototinder.PhotoSwipeTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.prathamshah.albumsweepTests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PhotoSwipe.app/PhotoSwipe";
@@ -987,7 +987,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.phototinder.PhotoSwipe.Widget;
+				PRODUCT_BUNDLE_IDENTIFIER = com.prathamshah.albumsweep.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -1076,7 +1076,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.phototinder.PhotoSwipeTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.prathamshah.albumsweepTests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PhotoSwipe.app/PhotoSwipe";

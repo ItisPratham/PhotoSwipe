@@ -263,7 +263,7 @@ private final class Tower: @unchecked Sendable {
         self.role = role
         self.spec = spec
         self.bundle = bundle
-        queue = DispatchQueue(label: "com.phototinder.PhotoSwipe.search.\(role == .image ? "image" : "text")", qos: .userInitiated)
+        queue = DispatchQueue(label: "com.prathamshah.albumsweep.search.\(role == .image ? "image" : "text")", qos: .userInitiated)
     }
 
     func predict(_ input: MLMultiArray) async throws -> [Float] {

@@ -32,7 +32,7 @@ struct CleanupSummary: Codable, Equatable {
     var activeDayKeys: [String]
 
     /// Shared with the widget target and both read-only intents.
-    static let appGroupID = "group.com.phototinder.PhotoSwipe"
+    static let appGroupID = "group.com.prathamshah.albumsweep"
     /// The single widget kind, used for targeted timeline reloads.
     static let widgetKind = "PhotoSwipeSummary"
 

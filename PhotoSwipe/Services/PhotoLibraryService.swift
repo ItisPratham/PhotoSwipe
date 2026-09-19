@@ -13,10 +13,10 @@ private let cachingImageManager = PHCachingImageManager()
 /// Console diagnostics for the PhotoKit hangs seen on device. Counts the
 /// image requests in flight per source and logs the count when it changes,
 /// plus every library-change bump, so a run captured from Xcode's console
-/// (subsystem `com.phototinder.PhotoSwipe`, category `photokit`) shows
+/// (subsystem `com.prathamshah.albumsweep`, category `photokit`) shows
 /// whether requests stop completing and whether the library is churning.
 enum PhotoKitDiag {
-    static let log = Logger(subsystem: "com.phototinder.PhotoSwipe", category: "photokit")
+    static let log = Logger(subsystem: "com.prathamshah.albumsweep", category: "photokit")
     private static let lock = NSLock()
     private static var inFlight: [String: Int] = [:]
     private static var lastChange = Date()

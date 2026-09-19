@@ -8,9 +8,9 @@ without fear.
 Album Sweep runs entirely on your device. There's no account, no upload, and no
 tracking — your library never leaves your phone.
 
-Current version: **6.1** (iOS 17+). The app is called **Album Sweep**. The
-Xcode project, its targets, the module, and the bundle identifier all keep
-`PhotoSwipe` as a codename.
+Current version: **6.2** (iOS 17+). The app is called **Album Sweep** and ships
+as `com.prathamshah.albumsweep`. The Xcode project, its targets, the module and
+the source folders keep `PhotoSwipe` as a codename.
 
 V6 is finished. What was measured, what was left unmeasured, and what I got
 wrong along the way are in the handoff below and in `LEARNINGS.md`.
@@ -356,7 +356,7 @@ open PhotoSwipe.xcodeproj
 
 In Xcode: select the **PhotoSwipe** target → **Signing & Capabilities** → choose
 your Apple Developer Team, then build and run on a connected device. The widget
-needs the **App Groups** capability with `group.com.phototinder.PhotoSwipe` on
+needs the **App Groups** capability with `group.com.prathamshah.albumsweep` on
 both the app and the `PhotoSwipeWidget` target. Without it the app still runs;
 the widget and the two read-only intents just have nothing to read.
 
@@ -401,7 +401,7 @@ Where each piece of state lives:
 | Face index (embeddings, people, names, hides, declined merges) | SwiftData, `Application Support/faces.store` |
 | Per-day swipe activity and the last session time (streaks) | inside `review.json` |
 | Recent search queries | `UserDefaults` |
-| Widget/intent summary (marks, freed space, streak, 7-day activity) | JSON file in the `group.com.phototinder.PhotoSwipe` App Group container |
+| Widget/intent summary (marks, freed space, streak, 7-day activity) | JSON file in the `group.com.prathamshah.albumsweep` App Group container |
 
 The App Group file is the only thing extensions can read. The app writes it as
 one complete snapshot, never a partial update, and neither the widget nor the
