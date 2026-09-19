@@ -230,8 +230,9 @@ actor FaceStore {
     }
 
     /// The person clusters for the People tab, biggest first. Cover falls back
-    /// to the highest-quality face when the user hasn't chosen one. Reads
-    /// every column except the embedding.
+    /// to the highest-quality face when the user hasn't chosen one, or when the
+    /// one they chose is no longer in the library. Reads every column except
+    /// the embedding.
     func clusters() throws -> [PersonCluster] {
         guard isPrepared else { return [] }
         var descriptor = FetchDescriptor<FaceRow>(
@@ -254,10 +255,13 @@ actor FaceStore {
 
         return grouped.map { pid, rows -> PersonCluster in
             let meta = personByID[pid]
-            let best = rows.max { $0.quality < $1.quality }
-            let coverFaceID = meta?.coverFaceID ?? best?.faceID
-            let coverRow = rows.first { $0.faceID == coverFaceID }
-            let coverBBox = coverRow.map {
+            // The stored cover counts only while its face row is still here:
+            // once a deleted photo's faces are purged it names a photo that no
+            // longer exists, which drew a blank circle. Falling through picks
+            // the highest-quality remaining face instead.
+            let cover = rows.first { $0.faceID == meta?.coverFaceID }
+                ?? rows.max { $0.quality < $1.quality }
+            let coverBBox = cover.map {
                 CGRect(x: $0.bboxX, y: $0.bboxY, width: $0.bboxWidth, height: $0.bboxHeight)
             }
             // Sorted so two reads of the same cluster compare equal.
@@ -265,8 +269,8 @@ actor FaceStore {
             return PersonCluster(
                 personID: pid,
                 name: meta?.name,
-                coverAssetID: meta?.coverAssetID ?? best?.localIdentifier,
-                coverFaceID: coverFaceID,
+                coverAssetID: cover?.localIdentifier,
+                coverFaceID: cover?.faceID,
                 coverBoundingBox: coverBBox,
                 photoIDs: photoIDs,
                 faceCount: rows.count,

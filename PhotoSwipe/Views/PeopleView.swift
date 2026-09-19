@@ -32,6 +32,12 @@ struct PeopleView: View {
             .task {
                 viewModel.similarityThreshold = threshold(for: sensitivity)
                 viewModel.onAppear()
+                // Deletions can have happened in another tab, or in Photos
+                // while we were away; both land as a library version bump.
+                viewModel.libraryChanged(using: service)
+            }
+            .onChange(of: service.libraryVersion) { _, _ in
+                viewModel.libraryChanged(using: service)
             }
     }
 

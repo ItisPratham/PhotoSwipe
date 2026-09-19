@@ -57,6 +57,9 @@ final class PeopleViewModel: ObservableObject {
     /// Saved clusters are loaded at most once for this tab instance. This is
     /// deliberately separate from scanning: appearing never walks the library.
     private var didLoadSavedPeople = false
+    /// The `libraryVersion` the index was last pruned against; nil until the
+    /// first prune, so opening the tab always catches deletions made earlier.
+    private var prunedLibraryVersion: Int?
 
     // MARK: - Entry points
 
@@ -83,6 +86,26 @@ final class PeopleViewModel: ObservableObject {
             let store = await FaceStore.shared()
             do { try await store.prepareFaceEmbeddings(modelFingerprint: fingerprint) }
             catch { self.phase = .idle; return }
+            await self.loadClusters()
+        }
+    }
+
+    /// Photos were added or deleted — drop the rows of assets that are gone and
+    /// re-read. Without this a deleted photo keeps its faces until the next
+    /// scan, so the counts stay high and a person whose cover was deleted shows
+    /// a blank circle. One shared enumeration per library version, and only
+    /// after the user has opted in.
+    func libraryChanged(using service: PhotoLibraryService) {
+        guard didLoadSavedPeople, prunedLibraryVersion != service.libraryVersion else { return }
+        prunedLibraryVersion = service.libraryVersion
+        queue.enqueue { [weak self] in
+            guard let self else { return }
+            let assets = await service.fetchImages(source: .allPhotos)
+            // An empty read (no access, a failed fetch) is never a reason to
+            // throw the whole index away — a rebuild is a full rescan.
+            guard !assets.isEmpty else { return }
+            let store = await FaceStore.shared()
+            try? await store.purge(keepingAssetIDs: Set(assets.map(\.id)))
             await self.loadClusters()
         }
     }

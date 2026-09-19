@@ -1,3 +1,4 @@
+import SwiftData
 import XCTest
 @testable import PhotoSwipe
 
@@ -168,5 +169,48 @@ final class SearchIndexTests: XCTestCase {
         XCTAssertEqual(average[0], 0.34, accuracy: 1e-6)
         XCTAssertEqual(average[1], 0.31, accuracy: 1e-6)
         XCTAssertEqual(SearchIndex.adjusted(scores: [0.34, 0.31], baseline: nil), [0.34, 0.31])
+    }
+}
+
+/// The person clusters the People grid, the merge pickers, and Search's person
+/// filter all read. ponytail: parked in this file so the hand-managed pbxproj
+/// stays untouched; move next to the other FaceStore tests when that file list
+/// is edited anyway.
+final class FaceStoreCoverTests: XCTestCase {
+    func testDeletingTheCoverPhotoFallsBackToARemainingFace() async throws {
+        let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self, FaceMetadata.self])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        )
+        let store = FaceStore(modelContainer: container)
+        // The store reads nothing until its embeddings are stamped.
+        try await store.prepareFaceEmbeddings(modelFingerprint: "test")
+
+        // Two photos of one person; the cover is the better face, in "a".
+        let faces = [face(in: "a", quality: 0.9), face(in: "b", quality: 0.5)]
+        try await store.insert(faces: faces, scannedAssetIDs: ["a", "b"], at: .now)
+        try await store.applyClustering(
+            newPersons: [PersonSeed(personID: "p", coverAssetID: "a", coverFaceID: faces[0].faceID)],
+            assignments: [faces[0].faceID: "p", faces[1].faceID: "p"],
+            at: .now
+        )
+
+        // "a" is deleted from the library.
+        try await store.purge(keepingAssetIDs: ["b"])
+
+        let cluster = try await store.clusters().first
+        XCTAssertEqual(cluster?.coverAssetID, "b")
+        XCTAssertEqual(cluster?.coverFaceID, faces[1].faceID)
+        XCTAssertNotNil(cluster?.coverBoundingBox, "the fallback face must carry its crop box")
+    }
+
+    private func face(in assetID: String, quality: Float) -> FaceObservation {
+        FaceObservation(localIdentifier: assetID,
+                        faceIndex: 0,
+                        embedding: [1, 0, 0],
+                        quality: quality,
+                        boundingBox: CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2),
+                        personID: nil)
     }
 }
