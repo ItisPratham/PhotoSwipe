@@ -42,6 +42,11 @@ final class FacePerformanceTests: XCTestCase {
     /// Roughly a large personal library's worth of faces, and four times that.
     private static let faceCounts = [5_000, 20_000]
     private static let identities = 100
+    /// The scale the deletion numbers are taken at: a 30,000-photo library
+    /// where two thirds of the photos have a face in them.
+    private static let scannedAssets = 30_000
+    private static let storedFaces = 20_000
+    private static let fingerprint = "perf"
     /// Noise added to an identity's centroid before re-normalising. Gives a
     /// same-identity cosine near 0.86, inside the 0.7–0.9 band real AuraFace
     /// embeddings of one person sit in, and comfortably over the 0.65 default
@@ -102,7 +107,75 @@ final class FacePerformanceTests: XCTestCase {
         }
     }
 
+    // MARK: - Deletion
+
+    /// What one deletion costs the face index. Until this run People swept the
+    /// whole index (and re-fetched the whole library) on every
+    /// `libraryVersion` bump; the change observer now prunes just the removed
+    /// identifiers. Both are timed on the same store so the two numbers are
+    /// comparable, at a scale a real library reaches.
+    func testPruneCostAtLibraryScale() async throws {
+        let clock = ContinuousClock()
+
+        var (store, assetIDs) = try await Self.populatedStore()
+        let sweep = try await clock.measure { try await store.purge(keepingAssetIDs: Set(assetIDs)) }
+        report("full sweep purge, \(Self.scannedAssets) scanned / \(Self.storedFaces) faces, "
+               + "nothing removed", sweep)
+
+        (store, assetIDs) = try await Self.populatedStore()
+        let one = try await clock.measure { try await store.purge(removingAssetIDs: [assetIDs[0]]) }
+        report("prune of 1 removed asset", one)
+
+        (store, assetIDs) = try await Self.populatedStore()
+        let hundred = try await clock.measure {
+            try await store.purge(removingAssetIDs: Array(assetIDs.prefix(100)))
+        }
+        report("prune of 100 removed assets (\(Self.identities) people touched)", hundred)
+
+        var clusters: [PersonCluster] = []
+        let load = try await clock.measure { clusters = try await store.clusters() }
+        report("clusters() over \(Self.storedFaces - 100) faces / \(Self.identities) people", load)
+        XCTAssertEqual(clusters.count, Self.identities,
+                       "every person still has faces at this scale, so none should have been removed")
+        XCTAssertEqual(clusters.reduce(0) { $0 + $1.faceCount }, Self.storedFaces - 100)
+    }
+
     // MARK: - Helpers
+
+    /// A 30,000-scanned-asset store carrying 20,000 faces over `identities`
+    /// people, in memory. Rows go in through a second context on the same
+    /// container rather than `FaceStore.insert`, which looks every row up
+    /// first — this is setup, and it is not what is timed.
+    private static func populatedStore() async throws -> (FaceStore, [String]) {
+        let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self, FaceMetadata.self])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        )
+        let context = ModelContext(container)
+        let now = Date()
+        context.insert(FaceMetadata(modelFingerprint: fingerprint))
+        // One shared buffer: the purge paths never read the embedding column,
+        // and 20,000 distinct 2 KB vectors would only slow the setup down.
+        let embedding = Data(count: dimension * MemoryLayout<Float>.size)
+        let assetIDs = (0..<scannedAssets).map { "asset-\($0)" }
+        for (i, id) in assetIDs.enumerated() {
+            context.insert(ScannedAssetRow(localIdentifier: id, scannedAt: now))
+            guard i < storedFaces else { continue }
+            context.insert(FaceRow(faceID: "\(id)#0", localIdentifier: id, faceIndex: 0,
+                                   embedding: embedding, quality: Float(i % 100) / 100,
+                                   bboxX: 0.4, bboxY: 0.4, bboxWidth: 0.2, bboxHeight: 0.2,
+                                   personID: "person-\(i % identities)", scannedAt: now))
+        }
+        for person in 0..<identities {
+            context.insert(PersonRow(personID: "person-\(person)", createdAt: now))
+        }
+        try context.save()
+        let store = FaceStore(modelContainer: container)
+        // Matches the metadata row above, so nothing is wiped.
+        try await store.prepareFaceEmbeddings(modelFingerprint: fingerprint)
+        return (store, assetIDs)
+    }
 
     /// `count` faces drawn around `identities` near-orthogonal centroids.
     private static func faces(count: Int) -> [FaceObservation] {

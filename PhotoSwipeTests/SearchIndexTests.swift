@@ -253,14 +253,7 @@ final class SearchIndexTests: XCTestCase {
 /// is edited anyway.
 final class FaceStoreCoverTests: XCTestCase {
     func testDeletingTheCoverPhotoFallsBackToARemainingFace() async throws {
-        let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self, FaceMetadata.self])
-        let container = try ModelContainer(
-            for: schema,
-            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        )
-        let store = FaceStore(modelContainer: container)
-        // The store reads nothing until its embeddings are stamped.
-        try await store.prepareFaceEmbeddings(modelFingerprint: "test")
+        let store = try await makeStore()
 
         // Two photos of one person; the cover is the better face, in "a".
         let faces = [face(in: "a", quality: 0.9), face(in: "b", quality: 0.5)]
@@ -278,6 +271,52 @@ final class FaceStoreCoverTests: XCTestCase {
         XCTAssertEqual(cluster?.coverAssetID, "b")
         XCTAssertEqual(cluster?.coverFaceID, faces[1].faceID)
         XCTAssertNotNil(cluster?.coverBoundingBox, "the fallback face must carry its crop box")
+    }
+
+    /// A deletion with People closed: the change observer's per-identifier
+    /// prune is the only thing that runs, and Search's person filter and the
+    /// duplicate keeper score read the store from their own tabs afterwards.
+    func testPruningRemovedAssetsClearsThePersonFilterAndKeeperScore() async throws {
+        let store = try await makeStore()
+        let faces = [face(in: "a", quality: 0.9), face(in: "b", quality: 0.5), face(in: "c", quality: 0.7)]
+        try await store.insert(faces: faces, scannedAssetIDs: ["a", "b", "c"], at: .now)
+        try await store.applyClustering(
+            newPersons: [
+                PersonSeed(personID: "p", coverAssetID: "a", coverFaceID: faces[0].faceID),
+                PersonSeed(personID: "q", coverAssetID: "c", coverFaceID: faces[2].faceID),
+            ],
+            assignments: [faces[0].faceID: "p", faces[1].faceID: "p", faces[2].faceID: "q"],
+            at: .now
+        )
+
+        try await store.dismissMerge("p", "q")
+
+        try await store.purge(removingAssetIDs: ["a", "c"])
+
+        let dismissed = try await store.dismissedMergePairs()
+        XCTAssertTrue(dismissed.isEmpty, "a declined pair must not outlive the person it names")
+        let clusters = try await store.clusters()
+        XCTAssertEqual(clusters.map(\.personID), ["p"], "a person left with no faces must go too")
+        XCTAssertEqual(clusters.first?.photoIDs, ["b"], "the person filter would still admit a deleted photo")
+        XCTAssertEqual(clusters.first?.coverAssetID, "b")
+        let quality = try await store.bestFaceQualityByAsset()
+        XCTAssertEqual(quality.keys.sorted(), ["b"],
+                       "the keeper score would still score a deleted photo on its faces")
+        let scanned = try await store.scannedAssetIdentifiers()
+        XCTAssertEqual(scanned, ["b"],
+                       "a deleted photo must not stay marked scanned — restoring it re-scans")
+    }
+
+    private func makeStore() async throws -> FaceStore {
+        let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self, FaceMetadata.self])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        )
+        let store = FaceStore(modelContainer: container)
+        // The store reads nothing until its embeddings are stamped.
+        try await store.prepareFaceEmbeddings(modelFingerprint: "test")
+        return store
     }
 
     private func face(in assetID: String, quality: Float) -> FaceObservation {

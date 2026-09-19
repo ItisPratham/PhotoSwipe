@@ -58,6 +58,30 @@ actor FaceStore {
     private static let idChunk = 500
     private var isPrepared = false
 
+    /// Set only by the People tab's Scan button. Lives here because the store
+    /// is what the flag guards: opening it loads the face model, so a library
+    /// change must not reach for it on an install that never opted in.
+    static let scanEnabledKey = "PhotoSwipe.peopleScanEnabled"
+
+    /// Prunes the faces of assets the library just removed. Called from the
+    /// change observer, so People, Search's person filter and the duplicate
+    /// keeper score all read a clean index without each sweeping the library
+    /// themselves.
+    static func pruneIfScanned(removingAssetIDs ids: [String]) async {
+        guard !ids.isEmpty, UserDefaults.standard.bool(forKey: scanEnabledKey) else { return }
+        try? await shared().purge(removingAssetIDs: ids)
+    }
+
+    /// The foreground-return path has no removed identifiers to work from —
+    /// PhotoKit doesn't reliably notify about changes made while the app was
+    /// suspended — so it sweeps against the set it just fetched anyway. An
+    /// empty set is ignored: a failed fetch or revoked access would otherwise
+    /// wipe an index that costs a full rescan to rebuild.
+    static func pruneIfScanned(keepingAssetIDs keep: Set<String>) async {
+        guard !keep.isEmpty, UserDefaults.standard.bool(forKey: scanEnabledKey) else { return }
+        try? await shared().purge(keepingAssetIDs: keep)
+    }
+
     /// Clears every face-derived row before a different embedding space can be
     /// read or extended. Call only with a validated installed-model fingerprint.
     func prepareFaceEmbeddings(modelFingerprint: String) throws {
@@ -375,12 +399,73 @@ actor FaceStore {
             changed = true
         }
 
+        var removedPersonIDs = Set<String>()
         for person in try modelContext.fetch(FetchDescriptor<PersonRow>()) where !livePersonIDs.contains(person.personID) {
+            removedPersonIDs.insert(person.personID)
             modelContext.delete(person)
             changed = true
         }
+        try forgetDismissedMerges(of: removedPersonIDs)
 
         if changed { try modelContext.save() }
+    }
+
+    /// Drops the rows of assets the library just removed, then any person left
+    /// with no faces. The cheap counterpart of the sweep above for the common
+    /// case — one or a handful of photos deleted while the app is running —
+    /// where the removed identifiers are known, so nothing walks the index.
+    func purge(removingAssetIDs ids: [String]) throws {
+        guard !ids.isEmpty else { return }
+        var affectedPersonIDs = Set<String>()
+        var changed = false
+
+        for face in try faceRows(withAssetIDs: ids, properties: [\.localIdentifier, \.personID]) {
+            if let pid = face.personID { affectedPersonIDs.insert(pid) }
+            modelContext.delete(face)
+            changed = true
+        }
+        for scanned in try scannedRows(withIDs: ids) {
+            modelContext.delete(scanned)
+            changed = true
+        }
+        guard changed else { return }
+        // Saved before the counts below so they cannot see a face this pass
+        // has already deleted.
+        try modelContext.save()
+
+        // Which of the people who lost a face still have one, in one fetch of
+        // that column for exactly those people — a count per person turned a
+        // hundred-photo deletion into seconds.
+        // ponytail: the worst case (a deletion touching every person) reads the
+        // whole column, which is the old full sweep's cost and never more.
+        var survivingPersonIDs = Set<String>()
+        for chunk in Self.chunks(of: Array(affectedPersonIDs)) {
+            let ids: [String?] = chunk
+            var descriptor = FetchDescriptor<FaceRow>(predicate: #Predicate { ids.contains($0.personID) })
+            descriptor.propertiesToFetch = [\.personID]
+            for row in try modelContext.fetch(descriptor) {
+                if let pid = row.personID { survivingPersonIDs.insert(pid) }
+            }
+        }
+
+        let removedPersonIDs = affectedPersonIDs.subtracting(survivingPersonIDs)
+        for row in try personRows(withIDs: Array(removedPersonIDs)) {
+            modelContext.delete(row)
+        }
+        try forgetDismissedMerges(of: removedPersonIDs)
+        try modelContext.save()
+    }
+
+    /// Drops references to persons that no longer exist from the declined-merge
+    /// lists. Without it a deleted person leaves its half of every pair the user
+    /// dismissed behind, on rows that outlive it.
+    private func forgetDismissedMerges(of removedPersonIDs: Set<String>) throws {
+        guard !removedPersonIDs.isEmpty else { return }
+        for person in try modelContext.fetch(FetchDescriptor<PersonRow>()) {
+            guard let ids = person.dismissedMergeIDs,
+                  ids.contains(where: removedPersonIDs.contains) else { continue }
+            person.dismissedMergeIDs = ids.filter { !removedPersonIDs.contains($0) }
+        }
     }
 
     // MARK: - Helpers
@@ -399,6 +484,20 @@ actor FaceStore {
         rows.reserveCapacity(ids.count)
         for chunk in Self.chunks(of: ids) {
             var descriptor = FetchDescriptor<FaceRow>(predicate: #Predicate { chunk.contains($0.faceID) })
+            if !properties.isEmpty { descriptor.propertiesToFetch = properties }
+            rows += try modelContext.fetch(descriptor)
+        }
+        return rows
+    }
+
+    /// Face rows belonging to the given source assets, fetched in chunks.
+    private func faceRows(withAssetIDs ids: [String],
+                          properties: [PartialKeyPath<FaceRow>] = []) throws -> [FaceRow] {
+        var rows: [FaceRow] = []
+        for chunk in Self.chunks(of: ids) {
+            var descriptor = FetchDescriptor<FaceRow>(
+                predicate: #Predicate { chunk.contains($0.localIdentifier) }
+            )
             if !properties.isEmpty { descriptor.propertiesToFetch = properties }
             rows += try modelContext.fetch(descriptor)
         }

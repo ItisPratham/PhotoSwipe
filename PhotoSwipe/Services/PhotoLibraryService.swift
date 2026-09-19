@@ -76,25 +76,27 @@ private final class AssetChangeTracker: @unchecked Sendable {
     /// swallowed so a metadata write of ours doesn't refetch every deck.
     private var selfEdited: Set<String> = []
 
-    /// Applies `change` to the tracked result. Returns true when assets were
-    /// inserted, removed, changed, or moved — except when the only changes
-    /// are to assets we edited ourselves.
-    func apply(_ change: PHChange) -> Bool {
+    /// Applies `change` to the tracked result. Returns nil when nothing
+    /// relevant changed — including when the only changes are to assets we
+    /// edited ourselves — otherwise the local identifiers of assets removed
+    /// from the library, empty for a change that removed nothing.
+    func apply(_ change: PHChange) -> [String]? {
         lock.lock()
         defer { lock.unlock() }
-        guard let details = change.changeDetails(for: fetchResult) else { return false }
+        guard let details = change.changeDetails(for: fetchResult) else { return nil }
         fetchResult = details.fetchResultAfterChanges
-        guard details.hasIncrementalChanges else { return true }
-        let structural = !details.removedObjects.isEmpty
+        guard details.hasIncrementalChanges else { return [] }
+        let removedIDs = details.removedObjects.map(\.localIdentifier)
+        let structural = !removedIDs.isEmpty
             || !details.insertedObjects.isEmpty
             || details.hasMoves
         let changedIDs = details.changedObjects.map(\.localIdentifier)
         let onlySelfEdits = !changedIDs.isEmpty
             && changedIDs.allSatisfy(selfEdited.contains)
         selfEdited.subtract(changedIDs)
-        PhotoKitDiag.log.debug("library change: +\(details.insertedObjects.count) −\(details.removedObjects.count) ~\(changedIDs.count) moves=\(details.hasMoves) selfEdits=\(onlySelfEdits)")
-        if structural { return true }
-        return !changedIDs.isEmpty && !onlySelfEdits
+        PhotoKitDiag.log.debug("library change: +\(details.insertedObjects.count) −\(removedIDs.count) ~\(changedIDs.count) moves=\(details.hasMoves) selfEdits=\(onlySelfEdits)")
+        if structural { return removedIDs }
+        return (!changedIDs.isEmpty && !onlySelfEdits) ? [] : nil
     }
 
     /// Records that the app is about to edit `id` in place, so the matching
@@ -113,18 +115,23 @@ private final class AssetChangeTracker: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// Re-fetches the asset set and reports whether it drifted from what we
-    /// were tracking. Used on return to the foreground: PhotoKit doesn't
-    /// reliably deliver notifications for changes made while the app was
-    /// suspended (a photo taken in Camera, say), so the count is compared
-    /// directly. Same-count edits are still caught by normal notifications.
-    func reconcile() -> Bool {
+    /// Re-fetches the asset set and, when it drifted from what we were
+    /// tracking, returns the identifiers it now holds. Used on return to the
+    /// foreground: PhotoKit doesn't reliably deliver notifications for changes
+    /// made while the app was suspended (a photo taken in Camera, say), so the
+    /// count is compared directly. Same-count edits are still caught by normal
+    /// notifications. The identifiers come out because this path knows what
+    /// survived but not what was removed, so pruning here can only sweep.
+    func reconcile() -> Set<String>? {
         let fresh = PHAsset.fetchAssets(with: nil)
         lock.lock()
-        defer { lock.unlock() }
         let drifted = fresh.count != fetchResult.count
         fetchResult = fresh
-        return drifted
+        lock.unlock()
+        guard drifted else { return nil }
+        var ids = Set<String>(minimumCapacity: fresh.count)
+        fresh.enumerateObjects { asset, _, _ in ids.insert(asset.localIdentifier) }
+        return ids
     }
 }
 
@@ -181,8 +188,13 @@ final class PhotoLibraryService: NSObject, ObservableObject, PHPhotoLibraryChang
     /// change against the tracked asset set there, and hop to the main actor
     /// only when something actually changed.
     nonisolated func photoLibraryDidChange(_ changeInstance: PHChange) {
-        guard assetTracker.apply(changeInstance) else { return }
+        guard let removedIDs = assetTracker.apply(changeInstance) else { return }
         Task { @MainActor in
+            // Faces of just-deleted photos go before observers react, so every
+            // reader of the face index — People, Search's person filter, the
+            // duplicate keeper score — sees the same clean store without each
+            // screen sweeping the library for itself.
+            await FaceStore.pruneIfScanned(removingAssetIDs: removedIDs)
             self.libraryVersion &+= 1
         }
     }
@@ -208,7 +220,11 @@ final class PhotoLibraryService: NSObject, ObservableObject, PHPhotoLibraryChang
         // Strong capture: a main-actor class is Sendable, and the task is
         // short-lived.
         Task.detached(priority: .userInitiated) {
-            guard tracker.reconcile() else { return }
+            guard let identifiers = tracker.reconcile() else { return }
+            // Deletions made while we were suspended arrive with no removed
+            // identifiers, so this is the one path that still sweeps — once per
+            // foreground drift, against the set it just fetched.
+            await FaceStore.pruneIfScanned(keepingAssetIDs: identifiers)
             await MainActor.run { self.libraryVersion &+= 1 }
         }
     }
