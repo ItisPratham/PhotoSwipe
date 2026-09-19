@@ -133,7 +133,7 @@ final class LibraryIndexService: @unchecked Sendable {
             guard var indexed = try? await vision.indexedAsset(
                 localIdentifier: work.asset.id,
                 image: visionImage,
-                byteSize: resourceSize(for: work.asset.phAsset),
+                byteSize: PhotoLibraryService.resourceSize(of: work.asset.phAsset),
                 includeCategories: work.needsCategories
             ) else { return nil }
             if work.needsSearch, let searchImage {
@@ -331,15 +331,4 @@ final class LibraryIndexService: @unchecked Sendable {
             .sorted { ($0.count, $0.id) > ($1.count, $1.id) }
     }
 
-    private func resourceSize(for asset: PHAsset) -> Int64 {
-        var total: Int64 = 0
-        for resource in PHAssetResource.assetResources(for: asset) {
-            if let size = resource.value(forKey: "fileSize") as? Int64 {
-                total += size
-            } else if let size = resource.value(forKey: "fileSize") as? NSNumber {
-                total += size.int64Value
-            }
-        }
-        return total
-    }
 }

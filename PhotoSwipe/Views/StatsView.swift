@@ -15,6 +15,14 @@ struct StatsView: View {
         return f
     }()
 
+    /// Sizes come from PhotoKit metadata, or — if that key ever stops
+    /// answering — from an estimate, so the totals say "about" rather than
+    /// implying a measurement. The freed banner in the deck already says "~".
+    private static func bytes(_ count: Int64) -> String {
+        let text = byteFormatter.string(fromByteCount: count)
+        return PhotoLibraryService.usesEstimatedSizes ? "about \(text)" : text
+    }
+
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateStyle = .medium
@@ -67,7 +75,7 @@ struct StatsView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .labelStyle(.titleAndIcon)
-                Text(Self.byteFormatter.string(fromByteCount: stats.totalBytesFreed))
+                Text(Self.bytes(stats.totalBytesFreed))
                     .font(.largeTitle.bold())
                     .monospacedDigit()
             }
@@ -99,7 +107,7 @@ struct StatsView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Text(Self.byteFormatter.string(fromByteCount: record.bytesFreed))
+            Text(Self.bytes(record.bytesFreed))
                 .font(.body.monospacedDigit())
                 .foregroundStyle(.secondary)
         }

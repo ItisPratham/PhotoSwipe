@@ -17,4 +17,25 @@ final class PhotoLibraryServiceTests: XCTestCase {
         XCTAssertEqual(PhotoLibraryService.map(.notDetermined), .undetermined)
         XCTAssertEqual(PhotoLibraryService.map(.authorized), .authorized)
     }
+
+    // MARK: - Size fallback
+
+    /// The canary for the undocumented `PHAssetResource.fileSize` key. While
+    /// this passes the app is reading real sizes; the day it fails, the whole
+    /// app is on the estimate below and the totals read "about".
+    func testTheFileSizeKeyStillAnswersOnThisOS() {
+        XCTAssertFalse(PhotoLibraryService.usesEstimatedSizes)
+    }
+
+    func testTheSizeEstimateIsNeverZeroAndPrefersTheLargerSignal() {
+        // A 12 MP still: a quarter byte per pixel.
+        XCTAssertEqual(PhotoLibraryService.estimatedSize(pixels: 12_000_000, seconds: 0),
+                       3_000_000)
+        // Ten seconds of 1080p: the duration term dominates the frame's pixels.
+        XCTAssertEqual(PhotoLibraryService.estimatedSize(pixels: 1920 * 1080, seconds: 10),
+                       20_000_000)
+        // No usable metadata still reports something, so "Freed 0 bytes" — the
+        // bug this replaces — can't come back.
+        XCTAssertEqual(PhotoLibraryService.estimatedSize(pixels: 0, seconds: 0), 1)
+    }
 }

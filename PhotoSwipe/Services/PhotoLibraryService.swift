@@ -570,11 +570,8 @@ final class PhotoLibraryService: NSObject, ObservableObject, PHPhotoLibraryChang
         }.value
     }
 
-    /// Sums on-device file sizes for the given assets. Uses
-    /// PHAssetResource.fileSize via KVC — the only practical way to read size
-    /// metadata without downloading the asset data itself. Some assets carry
-    /// multiple resources (RAW + JPEG, edits); they're all counted because
-    /// they all reclaim space on delete.
+    /// Sums on-device file sizes for the given assets, through the one sizing
+    /// path (`resourceSize(of:)`).
     nonisolated func totalSize(forIDs ids: Set<String>) async -> Int64 {
         guard !ids.isEmpty else { return 0 }
         return await Task.detached(priority: .utility) {
@@ -584,13 +581,7 @@ final class PhotoLibraryService: NSObject, ObservableObject, PHPhotoLibraryChang
             )
             var total: Int64 = 0
             fetch.enumerateObjects { asset, _, _ in
-                for resource in PHAssetResource.assetResources(for: asset) {
-                    if let size = resource.value(forKey: "fileSize") as? Int64 {
-                        total += size
-                    } else if let size = resource.value(forKey: "fileSize") as? NSNumber {
-                        total += size.int64Value
-                    }
-                }
+                total += Self.resourceSize(of: asset)
             }
             return total
         }.value
@@ -627,7 +618,30 @@ final class PhotoLibraryService: NSObject, ObservableObject, PHPhotoLibraryChang
         return result
     }
 
-    nonisolated private static func resourceSize(of asset: PHAsset) -> Int64 {
+    /// True once `PHAssetResource` stops answering the undocumented `fileSize`
+    /// key, in which case every size the app shows is an estimate and the UI
+    /// says so. One property on one class, so it is all-or-nothing and is
+    /// worth checking exactly once.
+    ///
+    /// ponytail: KVC on a private key is the only way PhotoKit offers to size
+    /// thousands of assets without downloading their data, so the mechanism
+    /// stays. If a public bulk-size API ever lands, this whole pair goes.
+    nonisolated static let usesEstimatedSizes: Bool =
+        !PHAssetResource.instancesRespond(to: Selector(("fileSize")))
+
+    /// The one place a byte size is produced — Biggest files, the freed-space
+    /// stats, and the duplicate index all come through here.
+    ///
+    /// Reads `PHAssetResource.fileSize` via KVC. `value(forKey:)` on an
+    /// unknown key raises an ObjC exception Swift cannot catch, so the read is
+    /// gated on `usesEstimatedSizes` rather than attempted and recovered from.
+    /// A renamed key, or a resource list that sizes to nothing, falls back to
+    /// an estimate instead of 0 — which used to mean the UI reported
+    /// "Freed 0 bytes" and Biggest files sorted arbitrarily. Assets with
+    /// several resources (RAW + JPEG, edits) sum them all, since they all
+    /// reclaim space on delete.
+    nonisolated static func resourceSize(of asset: PHAsset) -> Int64 {
+        guard !usesEstimatedSizes else { return estimatedSize(of: asset) }
         var total: Int64 = 0
         for resource in PHAssetResource.assetResources(for: asset) {
             if let size = resource.value(forKey: "fileSize") as? Int64 {
@@ -636,7 +650,23 @@ final class PhotoLibraryService: NSObject, ObservableObject, PHPhotoLibraryChang
                 total += size.int64Value
             }
         }
-        return total
+        return total > 0 ? total : estimatedSize(of: asset)
+    }
+
+    /// Order-of-magnitude fallback from metadata every asset carries. Never
+    /// shown as exact; see `usesEstimatedSizes`.
+    nonisolated static func estimatedSize(of asset: PHAsset) -> Int64 {
+        estimatedSize(pixels: Int64(asset.pixelWidth) * Int64(asset.pixelHeight),
+                      seconds: asset.mediaType == .video ? asset.duration : 0)
+    }
+
+    /// The arithmetic on its own, so it can be asserted without a library:
+    /// HEIC and JPEG land near a quarter byte per pixel, and phone video near
+    /// 2 MB per second, whichever is larger. Wrong in detail, right in
+    /// ranking — enough to keep Biggest files useful — and never zero, since
+    /// zero is what made the UI claim "Freed 0 bytes".
+    nonisolated static func estimatedSize(pixels: Int64, seconds: Double) -> Int64 {
+        max(Int64(seconds * 2_000_000), pixels / 4, 1)
     }
 
     /// Lightweight summary of a user album — enough for a list row without
