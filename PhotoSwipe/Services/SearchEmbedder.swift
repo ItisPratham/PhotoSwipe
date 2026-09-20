@@ -212,24 +212,12 @@ final class SearchEmbedder: @unchecked Sendable {
     }
 }
 
-/// Loads whichever tokenizer the installed family needs, once, behind a lock.
+/// Loads the tokenizer once, behind a lock.
 private final class LockedTokenizer: @unchecked Sendable {
-    private enum Loaded {
-        case clip(CLIPTokenizer)
-        case sentencePiece(SentencePieceTokenizer)
-
-        func encode(_ text: String) -> [Int32] {
-            switch self {
-            case .clip(let tokenizer): tokenizer.encode(text)
-            case .sentencePiece(let tokenizer): tokenizer.encode(text)
-            }
-        }
-    }
-
     private let spec: SearchModelSpec
     private let bundle: Bundle
     private let lock = NSLock()
-    private var result: Result<Loaded, Swift.Error>?
+    private var result: Result<CLIPTokenizer, Swift.Error>?
 
     init(spec: SearchModelSpec, bundle: Bundle) {
         self.spec = spec
@@ -240,13 +228,7 @@ private final class LockedTokenizer: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if result == nil {
-            result = Result {
-                switch spec.family {
-                case .peCoreS16, .mobileCLIPS2:
-                    Loaded.clip(try CLIPTokenizer(bundle: bundle, contextLength: spec.contextLength))
-                case .sigLIP2: Loaded.sentencePiece(try SentencePieceTokenizer(bundle: bundle))
-                }
-            }
+            result = Result { try CLIPTokenizer(bundle: bundle, contextLength: spec.contextLength) }
         }
         return try result!.get().encode(text)
     }
