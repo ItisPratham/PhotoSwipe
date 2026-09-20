@@ -170,15 +170,17 @@ fingerprint clears older search vectors before reindexing. If it is absent, the
 Search tab says the model isn't available. Everything else in the app carries
 on as usual.
 
-The optional compilation phase allowlists PE-Core and removes stale compiled
-research models so old weights cannot remain in a release bundle.
+The optional compilation phase compiles only the packages it allowlists,
+PE-Core's two towers and AuraFace, and a Release build fails outright if one of
+them is missing.
 
 ## Final V6 handoff
 
 Every limitation recorded at the v6 review has been fixed: streaks now age from
 the last swipe, the widget summary waits for the review file to reach disk,
 Search reports a failed query over existing results, Settings names the
-installed model, and stale compiled models are cleaned out of the bundle.
+installed model, and the retired models' compiled products were cleaned out of
+the bundle.
 
 The simulator build passes 78 regression tests, beside the two performance
 classes (`SearchPerformanceTests` and `FacePerformanceTests`) that only run

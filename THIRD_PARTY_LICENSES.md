@@ -4,9 +4,9 @@
 
 Current release builds select only PE-Core-S16-384 for Search and AuraFace-v1
 for People. The MobileCLIP, SigLIP 2, AdaFace, and SFace notes below remain as
-historical conversion documentation; the build phase removes their compiled
-artifacts rather than copying them into the app. None of the code they describe
-is on this branch any more. The converter scripts, the SentencePiece tokenizer
+historical conversion documentation; the build phase compiles only PE-Core's two
+towers and AuraFace, so nothing they describe can reach an app. None of the code
+they describe is on this branch any more. The converter scripts, the SentencePiece tokenizer
 and the runtime that could select those families are in the tag
 `v6.1-mobileclip-adaface`.
 
@@ -43,11 +43,10 @@ the training data.
 
 ## AdaFace IR-50 (retired — no longer bundled)
 
-**Superseded by AuraFace-v1.** `FaceEmbedder` loads `AuraFace` only, and the
-build phase deletes any stale `FaceEmbedding.mlmodelc` from the app bundle, so
-these weights and the research-only restriction they carried no longer reach a
-build. The section is kept because the restriction still applies to anyone who
-reintroduces them.
+**Superseded by AuraFace-v1.** `FaceEmbedder` loads `AuraFace` only and the
+build phase compiles nothing else, so these weights and the research-only
+restriction they carried no longer reach a build. The section is kept because
+the restriction still applies to anyone who reintroduces them.
 
 **Source:** https://github.com/mk-minchul/AdaFace  
 **Was used for:** On-device face embedding (detect → align → embed pipeline) in the People feature.  
