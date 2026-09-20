@@ -579,7 +579,10 @@ private struct AlignedCropsView: View {
 
     private func load() async {
         let store = await FaceStore.shared()
-        let mine = ((try? await store.clusteredFaces()) ?? []).filter { $0.personID == personID }
+        // Including the unsorted bucket: its faces are the side-on ones, which
+        // are exactly the crops worth looking at.
+        let mine = ((try? await store.clusteredFaces(includingUnsorted: true)) ?? [])
+            .filter { $0.personID == personID }
         var stored: [String: [(box: CGRect, quality: Float)]] = [:]
         for face in mine {
             stored[face.localIdentifier, default: []].append((face.boundingBox, face.quality))
