@@ -28,9 +28,9 @@ final class FaceClusterer: Sendable {
     /// 0.65 − 0.9 × 0.18 = 0.488.
     static let defaultThreshold: Float = 0.488
 
-    /// The bucket for faces that may not start a person of their own. Not a
-    /// person: it has no `PersonRow`, it is never named, hidden, merged or
-    /// offered as a merge candidate, and People shows it as one tile.
+    /// The bucket for faces that did not end up in a person. Not a person: it
+    /// has no `PersonRow`, it is never named, hidden, merged or offered as a
+    /// merge candidate, and People shows it as one row above the grid.
     ///
     /// ponytail: a reserved id rather than leaving these faces unassigned.
     /// Unassigned is what the *next* scan re-clusters, and by then Vision's
@@ -39,6 +39,20 @@ final class FaceClusterer: Sendable {
     /// column. Upgrade path if a per-face flag ever gets stored: drop the
     /// reserved id and read the flag.
     static let unsortedPersonID = "unsorted"
+
+    /// How many held-back faces on their own make a person. A group that
+    /// stage 1 built and stage 2 could not attach to anybody becomes a person
+    /// when it holds at least one face allowed to found one, or at least this
+    /// many faces of any kind; otherwise its faces wait in the bucket.
+    ///
+    /// ponytail: 2 is a starting value, not a measured one. On the owner's
+    /// device the founding rule alone parked 642 of 1,863 faces (393 for
+    /// quality, 249 for yaw) and cost the biggest person ~150 of its 478
+    /// faces, because a held-back face could only ever join an already-known
+    /// centroid — on a from-scratch scan there are none. 2 is the smallest
+    /// value that still refuses a lone poor face. Confirm it against the
+    /// `[people] what-if` table before treating it as settled.
+    static let minimumPoorGroupSize = 2
 
     /// May this face start a person of its own? `yaw` is Vision's, in
     /// **radians** and nil when it reports none, which is how
@@ -146,17 +160,31 @@ final class FaceClusterer: Sendable {
     /// existing cluster form new same-run buckets, which are merged to fixpoint
     /// before being materialized as brand-new persons.
     ///
+    /// A held-back face (`canFoundPerson == false`) takes part in all of that
+    /// like any other face — it just may not be the *only* reason a person
+    /// exists. Its group has to earn one: hold a face allowed to found a
+    /// person, match somebody already in the store, or reach
+    /// `minimumPoorGroupSize` faces. Everything else goes to the bucket, which
+    /// the next scan re-considers.
+    ///
     /// Centroids are computed once from `existingFaces` and are not updated as
     /// new faces are assigned — this keeps existing cluster identity stable and
     /// prevents a misassignment from drifting an already-named centroid.
     ///
     /// Nothing clears existing assignments before this method — it is the only
     /// clustering path the app runs, so user names, merges, hides and covers
-    /// survive every scan.
+    /// survive every scan. `newFaces` is `FaceStore.unclusteredFaces()`, which
+    /// is faces with no person plus faces in the bucket, so a face the owner
+    /// filed by hand is never offered here in the first place.
+    ///
+    /// `minimumPoorGroupSize` of nil reproduces the rule before fix 66 — a
+    /// held-back face may only join a person that already exists — and is
+    /// there for the DEBUG what-if table, which needs both rules on one store.
     func assign(
         newFaces: [FaceObservation],
         existingFaces: [FaceObservation],
-        threshold: Float = FaceClusterer.defaultThreshold
+        threshold: Float = FaceClusterer.defaultThreshold,
+        minimumPoorGroupSize: Int? = FaceClusterer.minimumPoorGroupSize
     ) -> Result {
         let validNew = newFaces.filter { !$0.embedding.isEmpty }
         guard !validNew.isEmpty else { return Result(newPersons: [], assignments: [:]) }
@@ -180,12 +208,9 @@ final class FaceClusterer: Sendable {
                 assignments[face.faceID] = pid
                 continue
             }
-            // A side-on or poor face joins a person it clearly matches, but it
-            // cannot start one — a profile clusters with other profiles and
-            // fills People with strangers. It waits in the unsorted bucket
-            // instead, and a later scan gives it another chance to join as the
-            // person's centroid fills out.
-            guard face.canFoundPerson else {
+            // The pre-fix-66 rule, kept for the what-if table: a held-back
+            // face may only ever join a person that already exists.
+            guard minimumPoorGroupSize != nil || face.canFoundPerson else {
                 assignments[face.faceID] = Self.unsortedPersonID
                 continue
             }
@@ -207,6 +232,14 @@ final class FaceClusterer: Sendable {
 
         var newPersons: [PersonSeed] = []
         for bucket in newBuckets {
+            // A group with nothing allowed to found a person behind it has to
+            // be big enough to stand on its own; otherwise its faces wait in
+            // the bucket, and the next scan re-considers them against whatever
+            // people exist by then.
+            guard bucket.hasFounder || bucket.count >= (minimumPoorGroupSize ?? .max) else {
+                for faceID in bucket.members { assignments[faceID] = Self.unsortedPersonID }
+                continue
+            }
             let pid = UUID().uuidString
             newPersons.append(PersonSeed(personID: pid,
                                          coverAssetID: bucket.coverAssetID,
@@ -586,6 +619,9 @@ private final class Bucket {
     private(set) var bestQuality: Float
     private(set) var coverAssetID: String
     private(set) var coverFaceID: String
+    /// Whether any member is allowed to start a person. A group of held-back
+    /// faces alone has to clear `minimumPoorGroupSize` to become one.
+    private(set) var hasFounder: Bool
 
     init(face: FaceObservation) {
         sum = face.embedding
@@ -593,6 +629,7 @@ private final class Bucket {
         members = [face.faceID]
         normMean = FaceEmbedder.l2normalized(face.embedding)
         bestQuality = face.quality
+        hasFounder = face.canFoundPerson
         coverAssetID = face.localIdentifier
         coverFaceID = face.faceID
     }
@@ -601,6 +638,7 @@ private final class Bucket {
         sum = Bucket.add(sum, face.embedding)
         count += 1
         members.append(face.faceID)
+        hasFounder = hasFounder || face.canFoundPerson
         if face.quality > bestQuality {
             bestQuality = face.quality
             coverAssetID = face.localIdentifier
@@ -613,6 +651,7 @@ private final class Bucket {
         sum = Bucket.add(sum, other.sum)
         count += other.count
         members.append(contentsOf: other.members)
+        hasFounder = hasFounder || other.hasFounder
         if other.bestQuality > bestQuality {
             bestQuality = other.bestQuality
             coverAssetID = other.coverAssetID

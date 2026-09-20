@@ -27,9 +27,10 @@ final class FaceStoreMigrationTests: XCTestCase {
     }
 }
 
-/// Faces the scan holds back (fix-64): a side-on or poor face may join a
-/// person it matches, but it may not start one. Those wait in the unsorted
-/// bucket, which is a reserved person id and not a person.
+/// Faces the scan holds back (fix-64, fix-66): a side-on or poor face groups
+/// like any other, but it may not be the only reason a person exists. Groups
+/// that earn nobody stay in the unsorted bucket, which is a reserved person id
+/// and not a person.
 final class FaceUnsortedAssignmentTests: XCTestCase {
     private static let dimension = 512
 
@@ -152,6 +153,51 @@ final class FaceUnsortedAssignmentTests: XCTestCase {
         XCTAssertEqual(bucket.faceCount, 3)
     }
 
+    /// A group of held-back faces that clearly match each other is a person,
+    /// as it was before the bucket existed. Under the old rule none of them
+    /// could seed a bucket at all, so the whole identity was lost.
+    func testPoorFacesThatMatchEachOtherFormAPersonTheOldRuleThrewAway() {
+        let faces = Self.poorFaces(of: Self.unitVector(), count: 12)
+        let clusterer = FaceClusterer()
+
+        let now = clusterer.assign(newFaces: faces, existingFaces: [])
+        XCTAssertEqual(now.newPersons.count, 1, "twelve matching faces are a person")
+        XCTAssertEqual(Set(now.assignments.values).count, 1)
+        XCTAssertFalse(now.assignments.values.contains(FaceClusterer.unsortedPersonID))
+
+        let before = clusterer.assign(newFaces: faces, existingFaces: [], minimumPoorGroupSize: nil)
+        XCTAssertTrue(before.newPersons.isEmpty)
+        XCTAssertEqual(Set(before.assignments.values), [FaceClusterer.unsortedPersonID],
+                       "the pre-fix-66 rule parked every one of them")
+    }
+
+    /// A poor face matching nothing is still a poor face: it waits.
+    func testALonePoorFaceStaysUnsorted() {
+        let lone = Self.face("a", embedding: Self.unitVector(), canFound: false)
+        let result = FaceClusterer().assign(newFaces: [lone], existingFaces: [])
+        XCTAssertTrue(result.newPersons.isEmpty)
+        XCTAssertEqual(result.assignments[lone.faceID], FaceClusterer.unsortedPersonID)
+    }
+
+    /// The size rule itself, on the same two faces: a person at a minimum of
+    /// two, back in the bucket at three.
+    func testAPoorPairIsAPersonAtTwoAndUnsortedAtThree() {
+        let centre = Self.unitVector()
+        let pair = (0..<2).map {
+            Self.face("p\($0)", embedding: Self.blend(centre, Self.unitVector(), 0.5),
+                      canFound: false)
+        }
+        let clusterer = FaceClusterer()
+
+        let atTwo = clusterer.assign(newFaces: pair, existingFaces: [], minimumPoorGroupSize: 2)
+        XCTAssertEqual(atTwo.newPersons.count, 1)
+        XCTAssertEqual(Set(atTwo.assignments.values).count, 1)
+
+        let atThree = clusterer.assign(newFaces: pair, existingFaces: [], minimumPoorGroupSize: 3)
+        XCTAssertTrue(atThree.newPersons.isEmpty)
+        XCTAssertEqual(Set(atThree.assignments.values), [FaceClusterer.unsortedPersonID])
+    }
+
     /// The overview has to print after a plain scan, before anybody is named.
     func testTheOverviewCountsHeldBackFacesWithNoNames() {
         let lines = FaceClusterer.debugGroupingReport(clusters: [],
@@ -194,8 +240,47 @@ final class FaceUnsortedAssignmentTests: XCTestCase {
         return FaceEmbedder.l2normalized(out)
     }
 
+    /// Faces of one identity in a pose the aligner handles badly: a shared
+    /// offset away from the person plus one direction of noise each. Every
+    /// direction is exactly orthogonal, so the three numbers that make this a
+    /// test are the construction and not a sample of it —
+    ///
+    /// * face vs the identity's centroid **0.466**, under the 0.488 that would
+    ///   let it join on its own;
+    /// * face vs face **0.550**, over 0.488, so stage 1 groups them;
+    /// * their averaged centroid vs the identity **0.607**, over the 0.548
+    ///   stage 2 merges at.
+    ///
+    /// Weights: `1 : offset : noise` = 1 : 1.24 : 1.44 over 12 faces.
+    private static func poorFaces(of identity: [Float], count: Int) -> [FaceObservation] {
+        var basis = [identity, unitVector(orthogonalTo: [identity])]
+        return (0..<count).map { i in
+            let noise = unitVector(orthogonalTo: basis)
+            basis.append(noise)
+            var out = [Float](repeating: 0, count: dimension)
+            for (vector, weight) in [(identity, Float(1)), (basis[1], 1.24), (noise, 1.44)] {
+                var scale = weight
+                vDSP_vsma(vector, 1, &scale, out, 1, &out, 1, vDSP_Length(dimension))
+            }
+            return face("poor-\(i)", embedding: FaceEmbedder.l2normalized(out), canFound: false)
+        }
+    }
+
     private static func unitVector() -> [Float] {
         FaceEmbedder.l2normalized((0..<dimension).map { _ in Float.random(in: -1...1) })
+    }
+
+    /// Gram-Schmidt: a random direction with every one of `basis` projected
+    /// out of it. `basis` must already be orthonormal.
+    private static func unitVector(orthogonalTo basis: [[Float]]) -> [Float] {
+        var vector = unitVector()
+        for base in basis {
+            var projection: Float = 0
+            vDSP_dotpr(vector, 1, base, 1, &projection, vDSP_Length(dimension))
+            var scale = -projection
+            vDSP_vsma(base, 1, &scale, vector, 1, &vector, 1, vDSP_Length(dimension))
+        }
+        return FaceEmbedder.l2normalized(vector)
     }
 }
 
