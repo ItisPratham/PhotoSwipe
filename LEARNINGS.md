@@ -119,6 +119,16 @@ it wrong — you just get confident, meaningless embeddings. The stored vectors
 have to be wiped by fingerprint on the way in, too, or the old space and the
 new one get clustered together.
 
+**A profile face is a model limit, so the fix was a product one.** Every
+fragment I could name on my own library turned out to be a side-on face:
+Vision yaw past 45 degrees, quality 0.23 to 0.45, against frontal clusters at
+yaw 0. A five-point warp cannot fit a face with one eye hidden, so the
+embedding is consistent and not the person's. The measured same-name and
+different-name bands overlap, and no centroid or member rule separates them.
+No threshold was going to fix it. What shipped instead is a rule that stops
+those faces starting a person, one bucket that keeps them visible, and a way
+to move photos between people by hand.
+
 ## iOS
 
 **Give every SwiftData index its own file.** Two containers pointed at the

@@ -35,7 +35,7 @@ tab's toolbar.
 | **Clean** | Lands straight in the default deck: every photo, oldest first, skipping anything you've already judged. |
 | **Browse** | A day-grouped grid of the library. Tap a photo or day header to start swiping from there. Entry points at the top for **On this day**, **Albums**, browse-first grids for **Videos**, **Screenshots**, and **Biggest files**, plus **Duplicates** and the opt-in **Categories** (Receipts, Documents, Whiteboards, Food, Pets, Memes). |
 | **Search** | Describe a photo ("dog on the beach") and get ranked matches, worked out on the phone. Person chips narrow the results to a face cluster. Tap a result to inspect it, or send the whole ranked list to the deck. Needs a search model installed (see below); without one the tab says so and nothing else changes. |
-| **People** | Opt-in on-device face scan. A grid of people; open one to browse or swipe through their photos. “Also with…” lists only people who actually share a photo, then opens those shared photos as a grid. Rename, merge, hide, and answer merge suggestions. |
+| **People** | Opt-in on-device face scan. A grid of people; open one to browse or swipe through their photos. “Also with…” lists only people who actually share a photo, then opens those shared photos as a grid. Rename, merge, hide, and answer merge suggestions. Select photos in a person to move them to someone else or to a new person, and file the ones the scan left in **Unsorted faces**. |
 
 **Settings** (gear) holds the read-only **Activity** log, the **Swipe up
 does…** choice (favorite, or add to a chosen album), a replay of the first-run
@@ -99,7 +99,8 @@ and nothing is uploaded.
   in them. Open a person to swipe through only their photos — the whole set,
   a single day, or from a chosen photo onward. “Also with…” filters out people
   with no shared photos and opens the shared set as a Browse-style grid. You
-  can rename, merge, or hide people.
+  can rename, merge, or hide people, and move photos from one person to
+  another when the grouping gets someone wrong.
 
 **On the home screen**
 * A **widget** in small and medium sizes shows how much space you have freed
@@ -319,6 +320,21 @@ don't care about; normal navigation and incremental re-scans keep those edits.
 Hidden people stay reachable from a row above the grid so they can be restored.
 Each person's cover crops to their detected face, chosen by a capture-quality
 score.
+
+When a person holds photos of somebody else, open them, tap **Select photos**,
+tick the wrong ones and move them to another person or to a new one. The move
+is remembered: a later scan never puts them back, and People will not offer to
+merge the two again. To undo one, open the new person and merge it into the
+old one.
+
+A face turned too far from the camera, or too poor for the model to place, is
+not allowed to start a person of its own — that is where most of the
+one-photo "people" came from. It can still join a person it clearly matches;
+otherwise it waits in **Unsorted faces**, one tile at the end of the grid,
+where the same Select photos works. It is not a person: it has no name, it
+cannot be hidden or merged, it is not offered as a Search person chip, and it
+is not in the people count. People you already have are left exactly as they
+are.
 
 ### Producing the face model (one-time, owner action)
 
