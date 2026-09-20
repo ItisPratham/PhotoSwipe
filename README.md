@@ -8,7 +8,7 @@ without fear.
 Album Sweep runs entirely on your device. There's no account, no upload, and no
 tracking — your library never leaves your phone.
 
-Current version: **6.2** (iOS 17+). The app is called **Album Sweep** and ships
+Current version: **6.2** (iOS 18+). The app is called **Album Sweep** and ships
 as `com.prathamshah.albumsweep`. The Xcode project, its targets, the module and
 the source folders keep `PhotoSwipe` as a codename.
 
@@ -93,7 +93,7 @@ and nothing is uploaded.
   starting the same largest-first deck, to reclaim the most space fastest.
 * **Duplicates** — an on-device scan groups camera bursts and near-identical
   shots; open a group to review just those, with the keeper suggested by a
-  weighted score (sharpness, face quality, pixel count, and on iOS 18 Vision's
+  weighted score (sharpness, face quality, pixel count, and Vision's
   aesthetics) rather than pixel count alone.
 * **People** — an opt-in on-device face scan clusters your photos by the people
   in them. Open a person to swipe through only their photos — the whole set,
@@ -275,7 +275,7 @@ The Categories screen (from Browse) is opt-in and runs entirely on-device. For
 each photo it uses the same 256 px index thumbnail and runs
 Vision's built-in scene classifier (`VNClassifyImageRequest`), the cat/dog
 detector, and text-rectangle detection, and measures sharpness (Laplacian
-variance) and, on iOS 18, aesthetics. The results are stored as optional
+variance) and aesthetics. The results are stored as optional
 columns on the duplicate index, with no bundled model or new license. Rules
 over those signals bucket each photo into its first
 matching category (receipt before document, never a meme if it's a system
@@ -369,7 +369,7 @@ under **Settings ▸ Acknowledgements**.
 ## Requirements
 
 * Xcode 16 or later (currently built with Xcode 27)
-* iOS 17.0 or later
+* iOS 18.0 or later
 * A physical iPhone or iPad — the Simulator has no real photo library
 
 ## Building

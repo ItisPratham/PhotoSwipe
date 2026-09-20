@@ -145,6 +145,17 @@ group turned out to be, judged after clustering, not on the face going in.
 default store will migrate each other's tables away on open, and the damage
 shows up much later as missing data.
 
+**`#Index` only applies to a table SwiftData is creating.** Adding one to a
+model whose store already exists is safe — the store opens, the rows are all
+there, no migration plan needed — and it quietly does nothing. The new index
+shows up in `sqlite_master` on a fresh store and never on the old one, so a
+measurement taken on a clean install says nothing about the phone in your
+pocket. Check the schema, not just that the app launched.
+
+**`@Attribute(.unique)` is already an index.** It creates a real unique index
+on that column, so adding `#Index` for it buys nothing. Only the columns a
+predicate filters on that are *not* unique are worth declaring.
+
 **Don't let the root view observe a store that changes on every swipe.** Held
 as an observed object it re-renders the whole tab tree; held as a plain
 reference, screens observe only what they read.
