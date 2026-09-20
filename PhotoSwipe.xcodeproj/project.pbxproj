@@ -217,7 +217,6 @@
 		9C8CF1D1165DEA0C4119F99B /* ModelLicenses.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ModelLicenses.txt; sourceTree = "<group>"; };
 		9C8CF1D1165DEA0C4119F99C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A0B6DA5496D9A81F541D999B /* DeckSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeckSource.swift; sourceTree = "<group>"; };
-		A1063A930CE720CA8067F608 /* project.yml */ = {isa = PBXFileReference; lastKnownFileType = text.yaml; path = project.yml; sourceTree = "<group>"; };
 		A17D940E5BA05472C17DC4DF /* reference-token-sequences.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "reference-token-sequences.json"; sourceTree = "<group>"; };
 		A197BC488F60FA0240A76345 /* CLIPTokenizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIPTokenizer.swift; sourceTree = "<group>"; };
 		A22436E33C5C981FF37C2DC9 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -424,7 +423,6 @@
 				6EA00C045B2974FA4BEC0DA2 /* PhotoSwipeWidget */,
 				38F397B9832AAB78B9E6EAE6 /* .gitignore */,
 				BB9A181BA45FF3F53D24924D /* PhotoSwipe_Instructions.md */,
-				A1063A930CE720CA8067F608 /* project.yml */,
 				D9089112F4617831643CA519 /* Signing.xcconfig */,
 				FCF0BD6A50077FE5896359E2 /* README.md */,
 				EA90F5E966AD4112BE5588AD /* Products */,

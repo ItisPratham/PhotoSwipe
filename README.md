@@ -428,13 +428,12 @@ store would let each container migrate the other's tables away on open.
 ├── scripts/                 # convert_adaface.py, convert_sface.py, convert_mobileclip.py, convert_siglip2.py
 ├── Design/                  # Owner-supplied app-icon source SVGs
 ├── LICENSE                  # All rights reserved
-├── THIRD_PARTY_LICENSES.md  # Model and DMScrollBar license notes
-└── project.yml              # Documentation of the target layout; see below
+└── THIRD_PARTY_LICENSES.md  # Model and DMScrollBar license notes
 ```
 
-`PhotoSwipe.xcodeproj` is hand-managed and authoritative. `project.yml` describes
-the same optional-model build phase. Do not regenerate the project in place.
-Converter fixtures stay local.
+`PhotoSwipe.xcodeproj` is hand-managed and authoritative. Edit it in Xcode, or
+edit the pbxproj by hand and check the result with a build. There is no spec to
+generate it from. Converter fixtures stay local.
 
 Of the Markdown documentation, only `README.md` and `THIRD_PARTY_LICENSES.md`
 are tracked. The build briefs, engineering notes under `docs/`, and personal
