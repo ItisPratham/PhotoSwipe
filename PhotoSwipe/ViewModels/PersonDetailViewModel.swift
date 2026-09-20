@@ -118,6 +118,19 @@ final class PersonDetailViewModel: ObservableObject {
         try? await store.merge(personID, into: destID)
     }
 
+    /// Moves the chosen photos to another person (nil = a new one). Every face
+    /// this person has in those photos goes, so the photos leave this screen —
+    /// dropping them here instead of re-reading the cluster keeps the grid
+    /// where the user left it. An empty grid means the person is gone.
+    func move(assetIDs: Set<String>, into destination: String?) async {
+        let store = await FaceStore.shared()
+        try? await store.move(personID: personID, assetIDs: assetIDs,
+                              into: destination, at: Date())
+        assets.removeAll { assetIDs.contains($0.id) }
+        cachedCandidates = nil
+        recomputeGroups()
+    }
+
     // MARK: - Private
 
     private func allCandidates() async throws -> [PersonCluster] {

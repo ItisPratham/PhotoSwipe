@@ -20,7 +20,11 @@ struct PersonDetailView: View {
     @State private var showRename = false
     @State private var draftName = ""
     @State private var mergePicker: PersonCandidateList?
+    @State private var movePicker: PersonCandidateList?
     @State private var alsoWithPicker: PersonCandidateList?
+    /// Selection mode: the same grid, with the photos to move ticked.
+    @State private var isSelecting = false
+    @State private var selection: Set<String> = []
     @State private var isLoadingCandidates = false
     @State private var candidateErrorMessage: String?
     @State private var showCandidateError = false
@@ -67,6 +71,21 @@ struct PersonDetailView: View {
                     mergePicker = nil
                     Task { await viewModel.merge(into: dest.personID); dismiss() }
                 }
+            }
+            .sheet(item: $movePicker) { payload in
+                MergePickerView(
+                    title: "Move to",
+                    candidates: payload.candidates,
+                    emptyTitle: "No other people",
+                    emptyDescription: "There's no one else to move these photos to yet.",
+                    service: service
+                ) { dest in
+                    movePicker = nil
+                    move(into: dest.personID)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if isSelecting { selectionBar }
             }
             .sheet(item: $alsoWithPicker, onDismiss: {
                 guard let other = alsoWithPick else { return }
@@ -152,24 +171,36 @@ struct PersonDetailView: View {
                 Section {
                     LazyVGrid(columns: columns, spacing: 2) {
                         ForEach(group.assets) { asset in
-                            NavigationLink(value: AppRoute.swipe(.person(
-                                viewModel.idsFrom(asset: asset, backwardIn: group)
-                            ))) {
-                                Thumbnail(asset: asset,
-                                          service: service,
-                                          decision: store.decision(for: asset.id))
-                                    .aspectRatio(1, contentMode: .fill)
-                                    .clipped()
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu {
+                            if isSelecting {
+                                Button {
+                                    if selection.contains(asset.id) {
+                                        selection.remove(asset.id)
+                                    } else {
+                                        selection.insert(asset.id)
+                                    }
+                                } label: {
+                                    cell(asset)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(asset.formattedDate)
+                                .accessibilityValue(selection.contains(asset.id)
+                                                    ? "Selected" : "Not selected")
+                            } else {
                                 NavigationLink(value: AppRoute.swipe(.person(
                                     viewModel.idsFrom(asset: asset, backwardIn: group)
                                 ))) {
-                                    Label("Swipe from here", systemImage: "play.circle")
+                                    cell(asset)
                                 }
-                            } preview: {
-                                ThumbnailPreview(asset: asset, service: service)
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    NavigationLink(value: AppRoute.swipe(.person(
+                                        viewModel.idsFrom(asset: asset, backwardIn: group)
+                                    ))) {
+                                        Label("Swipe from here", systemImage: "play.circle")
+                                    }
+                                } preview: {
+                                    ThumbnailPreview(asset: asset, service: service)
+                                }
                             }
                         }
                     }
@@ -177,6 +208,74 @@ struct PersonDetailView: View {
                     dateSectionHeader(group)
                 }
             }
+        }
+    }
+
+    /// One photo in the grid, with a tick and a dimmed backdrop while the user
+    /// is choosing photos to move (the same marking the delete review uses).
+    private func cell(_ asset: PhotoAsset) -> some View {
+        let isSelected = selection.contains(asset.id)
+        return Thumbnail(asset: asset,
+                         service: service,
+                         decision: store.decision(for: asset.id))
+            .aspectRatio(1, contentMode: .fill)
+            .clipped()
+            .overlay {
+                if isSelecting && !isSelected { Color.black.opacity(0.45) }
+            }
+            .overlay(alignment: .topTrailing) {
+                if isSelecting {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, isSelected ? Color.accentColor : .white.opacity(0.35))
+                        .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                        .padding(6)
+                }
+            }
+    }
+
+    /// Bottom bar for selection mode. The destinations sit in a menu so the
+    /// bar stays one line at every Dynamic Type size.
+    private var selectionBar: some View {
+        HStack {
+            Button("Cancel") { isSelecting = false; selection = [] }
+            Spacer()
+            Text("\(selection.count) selected")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            Spacer()
+            Menu {
+                Button {
+                    move(into: nil)
+                } label: {
+                    Label("Move to new person", systemImage: "person.crop.circle.badge.plus")
+                }
+                Button {
+                    loadMoveCandidates()
+                } label: {
+                    Label("Move to…", systemImage: "person.2")
+                }
+            } label: {
+                Text("Move").bold()
+            }
+            .disabled(selection.isEmpty || isLoadingCandidates)
+        }
+        .padding(.horizontal, Theme.Spacing.screenMargin)
+        .padding(.vertical, 12)
+        .background(.bar)
+    }
+
+    /// Runs the move, then leaves selection mode. The person is gone once its
+    /// last photo has moved, so the screen goes with it.
+    private func move(into destination: String?) {
+        let moving = selection
+        isSelecting = false
+        selection = []
+        Task {
+            await viewModel.move(assetIDs: moving, into: destination)
+            if viewModel.assets.isEmpty { dismiss() }
         }
     }
 
@@ -234,6 +333,12 @@ struct PersonDetailView: View {
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Button {
+                    selection = []
+                    isSelecting = true
+                } label: {
+                    Label("Select photos", systemImage: "checkmark.circle")
+                }
+                Button {
                     loadMergeCandidates()
                 } label: {
                     Label("Merge into…", systemImage: "arrow.triangle.merge")
@@ -270,6 +375,20 @@ struct PersonDetailView: View {
             defer { isLoadingCandidates = false }
             do {
                 mergePicker = PersonCandidateList(candidates: try await viewModel.mergeCandidates())
+            } catch {
+                candidateErrorMessage = "The saved people couldn't be read. Please try again."
+                showCandidateError = true
+            }
+        }
+    }
+
+    private func loadMoveCandidates() {
+        guard !isLoadingCandidates else { return }
+        isLoadingCandidates = true
+        Task {
+            defer { isLoadingCandidates = false }
+            do {
+                movePicker = PersonCandidateList(candidates: try await viewModel.mergeCandidates())
             } catch {
                 candidateErrorMessage = "The saved people couldn't be read. Please try again."
                 showCandidateError = true
