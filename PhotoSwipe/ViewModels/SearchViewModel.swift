@@ -15,7 +15,7 @@ final class SearchViewModel: ObservableObject {
     /// Read by the other scan screens so one shared walk fills in search
     /// embeddings too, instead of leaving Search a second pass to run.
     static var isEnabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
-    private static let recentsKey = "PhotoSwipe.recentSearches"
+    static let recentsKey = "PhotoSwipe.recentSearches"
 
     @Published var query = ""
     @Published private(set) var phase: Phase
@@ -183,6 +183,13 @@ final class SearchViewModel: ObservableObject {
         submit(using: service)
     }
 
+    /// The "Clear" button over the recents list, and the recents half of
+    /// Settings' "Delete Search data".
+    func clearRecents() {
+        recentQueries = []
+        UserDefaults.standard.removeObject(forKey: Self.recentsKey)
+    }
+
     func togglePerson(_ person: PersonCluster, using service: PhotoLibraryService) {
         if let index = selectedPeople.firstIndex(where: { $0.personID == person.personID }) {
             selectedPeople.remove(at: index)
@@ -208,8 +215,7 @@ final class SearchViewModel: ObservableObject {
         assets = []
         labelMatches = [:]
         matchedLabels = []
-        recentQueries = []
-        UserDefaults.standard.removeObject(forKey: Self.recentsKey)
+        clearRecents()
         baselineVector = nil
         isSearching = false
         isIndexing = false

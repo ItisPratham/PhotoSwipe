@@ -282,9 +282,15 @@ struct SearchView: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 40)
         } else {
-            Text("Recent searches")
-                .font(.headline)
-                .padding(.horizontal, Theme.Spacing.screenMargin)
+            HStack {
+                Text("Recent searches")
+                    .font(.headline)
+                Spacer(minLength: 0)
+                Button("Clear") { viewModel.clearRecents() }
+                    .font(.subheadline)
+                    .accessibilityLabel("Clear recent searches")
+            }
+            .padding(.horizontal, Theme.Spacing.screenMargin)
             ForEach(viewModel.recentQueries, id: \.self) { query in
                 Button {
                     viewModel.useRecent(query, using: service)

@@ -253,6 +253,27 @@ final class SearchIndexTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
     }
 
+    /// The "Clear" button over the recents list. Both copies go: the published
+    /// one the list reads, and the stored one a relaunch would read back.
+    @MainActor
+    func testClearingRecentSearchesEmptiesTheListAndItsStorage() {
+        let defaults = UserDefaults.standard
+        let saved = defaults.stringArray(forKey: SearchViewModel.recentsKey)
+        defer {
+            if let saved { defaults.set(saved, forKey: SearchViewModel.recentsKey) }
+            else { defaults.removeObject(forKey: SearchViewModel.recentsKey) }
+        }
+
+        defaults.set(["beach", "birthday cake"], forKey: SearchViewModel.recentsKey)
+        let model = SearchViewModel()
+        XCTAssertEqual(model.recentQueries, ["beach", "birthday cake"])
+
+        model.clearRecents()
+        XCTAssertTrue(model.recentQueries.isEmpty)
+        XCTAssertNil(defaults.stringArray(forKey: SearchViewModel.recentsKey),
+                     "a relaunch must not read the cleared searches back")
+    }
+
     /// Rows with a nil `labels` string are inserted uncategorized, which is
     /// what a scan that has not reached them yet looks like.
     private static func makeLabelledStore(rows: [(String, String?)]) throws -> IndexStore {
