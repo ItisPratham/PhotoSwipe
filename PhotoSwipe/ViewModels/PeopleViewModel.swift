@@ -301,12 +301,15 @@ final class PeopleViewModel: ObservableObject {
     /// and both the embedding read and the arithmetic off the main actor. The
     /// read is the one the incremental scan already does per run.
     private func logGroupingBands(_ all: [PersonCluster]) async {
-        guard all.count > 1, all.count <= Self.debugPersonCap else { return }
+        guard all.count <= Self.debugPersonCap else { return }
+        // No guard on how many people are named: the overview and the
+        // held-back counts are what a plain scan needs to report, and naming
+        // is what the owner does afterwards. Without a name the band and
+        // ranking sections cost nothing — they have no pair to work on.
         let names = all.reduce(into: [String: String]()) { names, cluster in
             let trimmed = cluster.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if !trimmed.isEmpty { names[cluster.personID] = trimmed.lowercased() }
         }
-        guard names.count > 1 else { return }
         let store = await FaceStore.shared()
         guard let faces = try? await store.clusteredFaces(includingUnsorted: true),
               !faces.isEmpty else { return }
