@@ -3,11 +3,11 @@ import CoreGraphics
 @preconcurrency import CoreML
 import Foundation
 
-/// Lazily runs the two locally-installed search towers — MobileCLIP S2, or
-/// SigLIP 2 where a distributable build is needed. `SearchModelSpec` decides
-/// which is installed and carries everything that differs between them. Model
-/// files are deliberately optional: resource checks do no Core ML work, and a
-/// build without them keeps Search unavailable rather than broken.
+/// Lazily runs the two locally-installed PE-Core-S16 search towers.
+/// `SearchModelSpec` decides whether they are installed and carries the
+/// constants they need. Model files are deliberately optional: resource checks
+/// do no Core ML work, and a build without them keeps Search unavailable rather
+/// than broken.
 final class SearchEmbedder: @unchecked Sendable {
     static var spec: SearchModelSpec { SearchModelSpec.current }
     static var dimension: Int { spec.dimension }
@@ -190,8 +190,7 @@ final class SearchEmbedder: @unchecked Sendable {
 
         let array = try MLMultiArray(shape: [1, 3, NSNumber(value: side), NSNumber(value: side)], dataType: .float32)
         let values = array.dataPointer.bindMemory(to: Float.self, capacity: side * side * 3)
-        // MobileCLIP scales to 0...1 and stops there; SigLIP 2 then centres on
-        // mean 0.5 / std 0.5, which lands it in -1...1.
+        // Scale to 0...1, then centre on mean 0.5 / std 0.5, landing in -1...1.
         let mean = spec.pixelMean
         let std = spec.pixelStd
         for pixel in 0..<(side * side) {
