@@ -63,14 +63,7 @@ final class FaceUnsortedAssignmentTests: XCTestCase {
     /// photos stay scanned, its faces are still offered for joining (and only
     /// for joining), and the move from fix 62 files them.
     func testTheUnsortedBucketIsNotAPerson() async throws {
-        let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self, FaceMetadata.self])
-        let container = try ModelContainer(
-            for: schema,
-            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        )
-        let store = FaceStore(modelContainer: container)
-        try await store.prepareFaceEmbeddings(modelFingerprint: "test")
-
+        let store = try await Self.emptyStore()
         let person = Self.face("a", embedding: Self.unitVector())
         let held = Self.face("b", embedding: Self.unitVector(), canFound: false)
         try await store.insert(faces: [person, held], scannedAssetIDs: ["a", "b"], at: .now)
@@ -117,14 +110,7 @@ final class FaceUnsortedAssignmentTests: XCTestCase {
     /// survive that round trip — it did not, and every held-back face founded a
     /// person of its own.
     func testAFirstScanParksSideOnAndPoorFacesInTheBucket() async throws {
-        let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self, FaceMetadata.self])
-        let container = try ModelContainer(
-            for: schema,
-            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        )
-        let store = FaceStore(modelContainer: container)
-        try await store.prepareFaceEmbeddings(modelFingerprint: "test")
-
+        let store = try await Self.emptyStore()
         // Vision hands yaw in radians, nil when it reports none.
         let radians = { (degrees: Double) in degrees * .pi / 180 }
         let scanned = [
@@ -136,13 +122,7 @@ final class FaceUnsortedAssignmentTests: XCTestCase {
         ]
         try await store.insert(faces: scanned,
                                scannedAssetIDs: scanned.map(\.localIdentifier), at: .now)
-
-        // Exactly what `PeopleViewModel.reclusterIncremental` does next.
-        let unclustered = try await store.unclusteredFaces()
-        let existing = try await store.clusteredFaces()
-        let result = FaceClusterer().assign(newFaces: unclustered, existingFaces: existing)
-        try await store.applyClustering(newPersons: result.newPersons,
-                                        assignments: result.assignments, at: .now)
+        _ = try await Self.recluster(store)
 
         let people = try await store.clusters()
         XCTAssertEqual(people.count, 2, "only the two frontal faces may start people")
@@ -169,6 +149,86 @@ final class FaceUnsortedAssignmentTests: XCTestCase {
         XCTAssertTrue(before.newPersons.isEmpty)
         XCTAssertEqual(Set(before.assignments.values), [FaceClusterer.unsortedPersonID],
                        "the pre-fix-66 rule parked every one of them")
+    }
+
+    /// The same twelve faces, with their person already in the store: the
+    /// group rejoins them instead of founding a lookalike, and everything the
+    /// owner set on that person survives.
+    func testAPoorGroupRejoinsAnExistingNamedPerson() async throws {
+        let store = try await Self.emptyStore()
+        let identity = Self.unitVector()
+        let known = Self.face("known", embedding: identity)
+        let poor = Self.poorFaces(of: identity, count: 12)
+        try await store.insert(faces: [known], scannedAssetIDs: ["known"], at: .now)
+        try await store.applyClustering(
+            newPersons: [PersonSeed(personID: "p", coverAssetID: "known",
+                                    coverFaceID: known.faceID)],
+            assignments: [known.faceID: "p"], at: .now
+        )
+        try await store.rename(personID: "p", to: "Ada")
+        try await store.setHidden(personID: "p", true)
+
+        try await store.insert(faces: poor, scannedAssetIDs: poor.map(\.localIdentifier), at: .now)
+        let result = try await Self.recluster(store)
+
+        XCTAssertTrue(result.newPersons.isEmpty, "the group belongs to somebody who exists")
+        XCTAssertEqual(Set(poor.map { result.assignments[$0.faceID] }), ["p"])
+        let people = try await store.clusters(includingUnsorted: true)
+        XCTAssertEqual(people.count, 1)
+        let person = try XCTUnwrap(people.first)
+        XCTAssertEqual(person.name, "Ada")
+        XCTAssertEqual(person.coverFaceID, known.faceID)
+        XCTAssertTrue(person.isHidden)
+        XCTAssertEqual(person.faceCount, 13)
+    }
+
+    /// Two people the owner already has stay two people, however close their
+    /// centroids are: nothing in this path rewrites a face that belongs to
+    /// somebody. Merging them is the suggestion he accepts by hand.
+    func testTwoExistingPeopleAreNeverMergedAutomatically() async throws {
+        let store = try await Self.emptyStore()
+        let identity = Self.unitVector()
+        let twins = ["x", "y"].map { Self.face($0, embedding: identity) }
+        try await store.insert(faces: twins, scannedAssetIDs: ["x", "y"], at: .now)
+        try await store.applyClustering(
+            newPersons: ["p", "q"].map {
+                PersonSeed(personID: $0, coverAssetID: nil, coverFaceID: nil)
+            },
+            assignments: [twins[0].faceID: "p", twins[1].faceID: "q"], at: .now
+        )
+
+        let newcomer = Self.face("z", embedding: Self.unitVector())
+        try await store.insert(faces: [newcomer], scannedAssetIDs: ["z"], at: .now)
+        let result = try await Self.recluster(store)
+
+        XCTAssertNil(result.assignments[twins[0].faceID])
+        XCTAssertNil(result.assignments[twins[1].faceID])
+        let people = try await store.clusters()
+        XCTAssertEqual(people.count, 3, "p, q and the newcomer")
+    }
+
+    /// A face the owner filed by hand is not offered to clustering at all, so
+    /// no rule here can take it away from him again.
+    func testHandFiledFacesAreNeverReclustered() async throws {
+        let store = try await Self.emptyStore()
+        let identity = Self.unitVector()
+        let filed = Self.face("filed", embedding: Self.unitVector(), canFound: false)
+        let poor = Self.poorFaces(of: identity, count: 12)
+        try await store.insert(faces: [filed] + poor,
+                               scannedAssetIDs: (["filed"] + poor.map(\.localIdentifier)), at: .now)
+        // Exactly what "Select photos → Move to…" does with a bucket face.
+        try await store.move(personID: FaceClusterer.unsortedPersonID,
+                             assetIDs: ["filed"], into: nil, at: .now)
+        let afterMove = try await store.clusters()
+        let filedTo = try XCTUnwrap(afterMove.first?.personID)
+
+        let pending = try await store.unclusteredFaces()
+        XCTAssertFalse(pending.contains { $0.faceID == filed.faceID },
+                       "a filed face must not reach assign()")
+        let result = try await Self.recluster(store)
+        XCTAssertNil(result.assignments[filed.faceID])
+        let people = try await store.clusters()
+        XCTAssertEqual(people.first { $0.personID == filedTo }?.photoIDs, ["filed"])
     }
 
     /// A poor face matching nothing is still a poor face: it waits.
@@ -212,6 +272,29 @@ final class FaceUnsortedAssignmentTests: XCTestCase {
     private func XCTUnwrapBucket(_ store: FaceStore) async throws -> PersonCluster {
         let all = try await store.clusters(includingUnsorted: true)
         return try XCTUnwrap(all.first { $0.isUnsorted }, "no unsorted bucket at all")
+    }
+
+    /// An in-memory face index, armed so writes land.
+    private static func emptyStore() async throws -> FaceStore {
+        let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self, FaceMetadata.self])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        )
+        let store = FaceStore(modelContainer: container)
+        try await store.prepareFaceEmbeddings(modelFingerprint: "test")
+        return store
+    }
+
+    /// Exactly what `PeopleViewModel.reclusterIncremental` does after a scan.
+    @discardableResult
+    private static func recluster(_ store: FaceStore) async throws -> FaceClusterer.Result {
+        let unclustered = try await store.unclusteredFaces()
+        let existing = try await store.clusteredFaces()
+        let result = FaceClusterer().assign(newFaces: unclustered, existingFaces: existing)
+        try await store.applyClustering(newPersons: result.newPersons,
+                                        assignments: result.assignments, at: .now)
+        return result
     }
 
     /// A face as the scan produces it: the flag comes from the same decision

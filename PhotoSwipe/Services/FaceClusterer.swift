@@ -158,7 +158,8 @@ final class FaceClusterer: Sendable {
     /// Each new face (sorted best-quality first) checks every existing centroid
     /// and joins the nearest one above `threshold`. Faces that don't fit any
     /// existing cluster form new same-run buckets, which are merged to fixpoint
-    /// before being materialized as brand-new persons.
+    /// and then offered to the existing people once more — as a centroid this
+    /// time — before any of them is materialized as a brand-new person.
     ///
     /// A held-back face (`canFoundPerson == false`) takes part in all of that
     /// like any other face — it just may not be the *only* reason a person
@@ -232,6 +233,31 @@ final class FaceClusterer: Sendable {
 
         var newPersons: [PersonSeed] = []
         for bucket in newBuckets {
+            // A group whose averaged centroid matches somebody the store
+            // already knows joins them, at the same floor stage 2 merges two
+            // new groups at. Without this a fragment can never rejoin an
+            // existing person on an incremental scan: stage 1 judges one face
+            // at a time, and averaging is exactly what rescues a face that
+            // missed on its own.
+            //
+            // Only the new faces move. The existing person keeps its name,
+            // cover, hidden flag and declined merges, and two existing people
+            // are never merged into each other — nothing here rewrites a face
+            // that already belongs to a person. A brand-new group has no
+            // person id yet, so it has no declined pairs of its own and none
+            // to inherit; the stored centroids `centroids(of:)` returns are
+            // recomputed from the faces on every run, so nothing needs
+            // refreshing after this.
+            var bestPID: String? = nil
+            var bestSim: Float = -1
+            for entry in existingCentroids {
+                let s = dot(bucket.normMean, entry.normMean)
+                if s > bestSim { bestSim = s; bestPID = entry.pid }
+            }
+            if bestSim >= mergeThreshold, let pid = bestPID {
+                for faceID in bucket.members { assignments[faceID] = pid }
+                continue
+            }
             // A group with nothing allowed to found a person behind it has to
             // be big enough to stand on its own; otherwise its faces wait in
             // the bucket, and the next scan re-considers them against whatever
