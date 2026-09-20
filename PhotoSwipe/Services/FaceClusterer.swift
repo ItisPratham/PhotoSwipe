@@ -391,6 +391,7 @@ extension FaceClusterer {
     /// a distance.
     static func debugGroupingReport(clusters: [DebugCluster],
                                     unsortedQualities: [Float] = [],
+                                    promotedFromUnsorted: Int = 0,
                                     threshold: Float = FaceClusterer.defaultThreshold,
                                     maxPairLines: Int = 20) -> [String] {
         let merge2 = mergeThreshold(for: threshold)
@@ -408,14 +409,16 @@ extension FaceClusterer {
                           + "(1 = identical); assign>=%.3f stage2merge>=%.3f suggestFloor>=%.3f",
                           pct(quality, 0.10), pct(quality, 0.50), pct(quality, 0.90),
                           threshold, merge2, suggest))
-        if !unsortedQualities.isEmpty {
+        if !unsortedQualities.isEmpty || promotedFromUnsorted > 0 {
             // Anything under the floor was held back for its quality; the rest
-            // got there on yaw alone.
+            // got there on yaw alone. `promotedLastPass` is how many faces the
+            // last clustering pass took *out* of the bucket and gave to a
+            // person — the number that says whether the bucket is draining.
             let poor = unsortedQualities.count { $0 < minFoundingQuality }
             out.append(String(format: "[people] unsorted=%d heldForQuality=%d heldForYaw=%d "
-                              + "(floors: quality>=%.2f yaw<%.0f°)",
+                              + "promotedLastPass=%d (floors: quality>=%.2f yaw<%.0f°)",
                               unsortedQualities.count, poor, unsortedQualities.count - poor,
-                              minFoundingQuality, maxFoundingYaw))
+                              promotedFromUnsorted, minFoundingQuality, maxFoundingYaw))
         }
 
         // Sweep floors: a small grid around the thresholds in force.

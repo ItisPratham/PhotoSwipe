@@ -258,13 +258,22 @@ final class FaceUnsortedAssignmentTests: XCTestCase {
         XCTAssertEqual(Set(atThree.assignments.values), [FaceClusterer.unsortedPersonID])
     }
 
-    /// The overview has to print after a plain scan, before anybody is named.
+    /// The overview has to print after a plain scan, before anybody is named,
+    /// and it has to say how many faces the pass took out of the bucket.
     func testTheOverviewCountsHeldBackFacesWithNoNames() {
         let lines = FaceClusterer.debugGroupingReport(clusters: [],
-                                                      unsortedQualities: [0.2, 0.3, 0.8, 0.9])
+                                                      unsortedQualities: [0.2, 0.3, 0.8, 0.9],
+                                                      promotedFromUnsorted: 7)
         let unsorted = try? XCTUnwrap(lines.first { $0.contains("unsorted=") })
-        XCTAssertEqual(unsorted?.contains("unsorted=4 heldForQuality=2 heldForYaw=2"), true,
-                       lines.joined(separator: "\n"))
+        XCTAssertEqual(unsorted?.contains(
+            "unsorted=4 heldForQuality=2 heldForYaw=2 promotedLastPass=7"), true,
+            lines.joined(separator: "\n"))
+
+        // An emptied bucket still reports the promotion that emptied it.
+        let drained = FaceClusterer.debugGroupingReport(clusters: [], promotedFromUnsorted: 3)
+        XCTAssertEqual(drained.first { $0.contains("unsorted=") }?
+            .contains("unsorted=0 heldForQuality=0 heldForYaw=0 promotedLastPass=3"), true,
+            drained.joined(separator: "\n"))
     }
 
     // MARK: - Helpers

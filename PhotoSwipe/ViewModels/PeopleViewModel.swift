@@ -26,8 +26,8 @@ final class PeopleViewModel: ObservableObject {
     /// Hidden people — kept out of the main grid but reachable so they can be
     /// unhidden. Without this the hide action would be a one-way trip.
     @Published private(set) var hiddenClusters: [PersonCluster] = []
-    /// The faces the scan held back from starting a person, as one tile at the
-    /// end of the grid. Nil while there are none.
+    /// The faces no person took, as one row above the grid. Nil while there
+    /// are none.
     @Published private(set) var unsorted: PersonCluster?
     /// True while re-running in the background with results already on screen.
     @Published private(set) var isRefreshing = false
@@ -52,6 +52,10 @@ final class PeopleViewModel: ObservableObject {
     /// The `libraryVersion` the clusters on screen were read at; nil until the
     /// first read, so opening the tab always re-reads once.
     private var loadedLibraryVersion: Int?
+    /// How many faces the last clustering pass lifted out of the unsorted
+    /// bucket into a person. Only the `[people]` overview reads it, but the
+    /// pass that knows the number is not a DEBUG-only one.
+    private var promotedFromUnsorted = 0
     #if DEBUG
     /// The last band report printed, so a reload that changed nothing stays
     /// quiet in the console.
@@ -197,6 +201,13 @@ final class PeopleViewModel: ObservableObject {
         let result = await Task.detached(priority: .utility) {
             clusterer.assign(newFaces: unclustered, existingFaces: existing)
         }.value
+        // Faces this pass took out of the bucket and gave to a person. Reading
+        // the bucket's size afterwards cannot show this: the bucket also gains
+        // faces in the same pass.
+        promotedFromUnsorted = unclustered.count {
+            $0.personID == FaceClusterer.unsortedPersonID
+                && result.assignments[$0.faceID] != FaceClusterer.unsortedPersonID
+        }
         try? await store.applyClustering(
             newPersons: result.newPersons,
             assignments: result.assignments,
@@ -317,6 +328,7 @@ final class PeopleViewModel: ObservableObject {
 
         let order = all.map(\.personID)
         let cap = Self.debugSampleCap
+        let promoted = promotedFromUnsorted
         let lines = await Task.detached(priority: .utility) { () -> [String] in
             // Name → ordinal, so a label in the output is an index and the name
             // the owner typed never leaves this closure.
@@ -339,7 +351,8 @@ final class PeopleViewModel: ObservableObject {
                 )
             }
             return FaceClusterer.debugGroupingReport(clusters: input,
-                                                    unsortedQualities: unsortedQualities)
+                                                    unsortedQualities: unsortedQualities,
+                                                    promotedFromUnsorted: promoted)
                 + FaceClusterer.debugWhatIfLines(faces: faces)
         }.value
 
