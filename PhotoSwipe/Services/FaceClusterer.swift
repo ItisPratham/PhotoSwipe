@@ -40,6 +40,17 @@ final class FaceClusterer: Sendable {
     /// reserved id and read the flag.
     static let unsortedPersonID = "unsorted"
 
+    /// May this face start a person of its own? `yaw` is Vision's, in
+    /// **radians** and nil when it reports none, which is how
+    /// `VNFaceObservation` carries it — the conversion lives here so no caller
+    /// can compare radians against a figure in degrees. A missing yaw counts
+    /// as frontal: quality then decides alone, rather than a face being held
+    /// back for metadata Vision did not supply.
+    static func canFoundPerson(yaw: Double?, quality: Float) -> Bool {
+        let degrees = yaw.map { abs($0) * 180 / .pi } ?? 0
+        return degrees < maxFoundingYaw && quality >= minFoundingQuality
+    }
+
     /// A face at or past this yaw, in degrees, may not start a person. Vision
     /// reported ±45…±90 on every fragment the owner identified on his own
     /// library: at that angle one eye is hidden, so the five-point warp fills

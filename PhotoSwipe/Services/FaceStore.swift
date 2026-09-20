@@ -133,6 +133,13 @@ actor FaceStore {
     /// scanned, in one save. Existing `personID`/`isIgnored` on an updated face
     /// are preserved. The batch's existing rows are looked up in two chunked
     /// fetches rather than one per face and one per asset.
+    ///
+    /// A face the scan held back (`canFoundPerson == false`) lands in the
+    /// unsorted bucket here, not with no person at all. This is the only point
+    /// where that decision is still known: clustering runs after the scan, off
+    /// a store read, and Vision's yaw does not survive the round trip. A face
+    /// the user has already filed keeps the person it was filed under, because
+    /// an update never touches `personID`.
     func insert(faces: [FaceObservation], scannedAssetIDs: [String], at scannedAt: Date) throws {
         // `deleteEverything` clears `isPrepared`, so a scan still unwinding
         // after the user deleted their People data drops its last batch
@@ -164,7 +171,8 @@ actor FaceStore {
                             bboxY: Double(box.origin.y),
                             bboxWidth: Double(box.size.width),
                             bboxHeight: Double(box.size.height),
-                            personID: face.personID,
+                            personID: face.canFoundPerson
+                                ? face.personID : FaceClusterer.unsortedPersonID,
                             scannedAt: scannedAt)
                 )
             }

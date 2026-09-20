@@ -110,7 +110,74 @@ final class FaceUnsortedAssignmentTests: XCTestCase {
         XCTAssertTrue(dismissed.isEmpty)
     }
 
+    /// The first scan of an empty library, through the steps the scan really
+    /// takes: detection decides the flag, `insert` persists the batch, and
+    /// clustering happens afterwards off `unclusteredFaces()`. The flag has to
+    /// survive that round trip — it did not, and every held-back face founded a
+    /// person of its own.
+    func testAFirstScanParksSideOnAndPoorFacesInTheBucket() async throws {
+        let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self, FaceMetadata.self])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        )
+        let store = FaceStore(modelContainer: container)
+        try await store.prepareFaceEmbeddings(modelFingerprint: "test")
+
+        // Vision hands yaw in radians, nil when it reports none.
+        let radians = { (degrees: Double) in degrees * .pi / 180 }
+        let scanned = [
+            Self.scanFace("frontal", yaw: 0, quality: 0.80),
+            Self.scanFace("frontal2", yaw: radians(20), quality: 0.60),
+            Self.scanFace("profile", yaw: radians(90), quality: 0.80),
+            Self.scanFace("quarter", yaw: radians(45), quality: 0.90),
+            Self.scanFace("poor", yaw: nil, quality: 0.20),
+        ]
+        try await store.insert(faces: scanned,
+                               scannedAssetIDs: scanned.map(\.localIdentifier), at: .now)
+
+        // Exactly what `PeopleViewModel.reclusterIncremental` does next.
+        let unclustered = try await store.unclusteredFaces()
+        let existing = try await store.clusteredFaces()
+        let result = FaceClusterer().assign(newFaces: unclustered, existingFaces: existing)
+        try await store.applyClustering(newPersons: result.newPersons,
+                                        assignments: result.assignments, at: .now)
+
+        let people = try await store.clusters()
+        XCTAssertEqual(people.count, 2, "only the two frontal faces may start people")
+        XCTAssertEqual(people.flatMap(\.photoIDs).sorted(), ["frontal", "frontal2"])
+        let bucket = try await XCTUnwrapBucket(store)
+        XCTAssertEqual(bucket.photoIDs, ["poor", "profile", "quarter"],
+                       "45° of yaw is held back, and so is quality under the floor")
+        XCTAssertEqual(bucket.faceCount, 3)
+    }
+
+    /// The overview has to print after a plain scan, before anybody is named.
+    func testTheOverviewCountsHeldBackFacesWithNoNames() {
+        let lines = FaceClusterer.debugGroupingReport(clusters: [],
+                                                      unsortedQualities: [0.2, 0.3, 0.8, 0.9])
+        let unsorted = try? XCTUnwrap(lines.first { $0.contains("unsorted=") })
+        XCTAssertEqual(unsorted?.contains("unsorted=4 heldForQuality=2 heldForYaw=2"), true,
+                       lines.joined(separator: "\n"))
+    }
+
     // MARK: - Helpers
+
+    private func XCTUnwrapBucket(_ store: FaceStore) async throws -> PersonCluster {
+        let all = try await store.clusters(includingUnsorted: true)
+        return try XCTUnwrap(all.first { $0.isUnsorted }, "no unsorted bucket at all")
+    }
+
+    /// A face as the scan produces it: the flag comes from the same decision
+    /// `FaceIndexService` makes, on Vision's own units.
+    private static func scanFace(_ assetID: String, yaw: Double?,
+                                 quality: Float) -> FaceObservation {
+        FaceObservation(localIdentifier: assetID, faceIndex: 0,
+                        embedding: unitVector(), quality: quality,
+                        boundingBox: CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2),
+                        personID: nil,
+                        canFoundPerson: FaceClusterer.canFoundPerson(yaw: yaw, quality: quality))
+    }
 
     private static func face(_ assetID: String, embedding: [Float],
                              personID: String? = nil, canFound: Bool = true) -> FaceObservation {

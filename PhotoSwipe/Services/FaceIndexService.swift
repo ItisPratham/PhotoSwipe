@@ -129,8 +129,7 @@ final class FaceIndexService: @unchecked Sendable {
 
                 // Yaw is only available here, on Vision's observation, so the
                 // "may this face start a person" decision is made here too and
-                // travels with the face.
-                let yaw = observation.yaw.map { abs($0.doubleValue) * 180 / .pi } ?? 0
+                // travels with the face into the store.
                 faces.append(FaceObservation(
                     localIdentifier: asset.id,
                     faceIndex: index,
@@ -138,8 +137,8 @@ final class FaceIndexService: @unchecked Sendable {
                     quality: quality,
                     boundingBox: observation.boundingBox,
                     personID: nil,
-                    canFoundPerson: yaw < FaceClusterer.maxFoundingYaw
-                        && quality >= FaceClusterer.minFoundingQuality
+                    canFoundPerson: FaceClusterer.canFoundPerson(
+                        yaw: observation.yaw?.doubleValue, quality: quality)
                 ))
                 index += 1
             }
