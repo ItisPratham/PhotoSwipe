@@ -186,64 +186,6 @@ final class LibraryIndexService: @unchecked Sendable {
         var embedding: Data?
     }
 
-    // MARK: - Categorize
-
-    /// Fills the category columns for indexed assets that haven't been through
-    /// this pass yet (rows written before 5.1, or by a scan that ran without
-    /// categories). Same contract as `scan`: incremental, progress in order,
-    /// cancelable, an asset whose image can't be loaded is retried next time.
-    /// Only assets still in `assets` are visited; stale rows are left to the
-    /// scan's purge.
-    func categorize(
-        assets: [PhotoAsset],
-        store: IndexStore,
-        onProgress: @escaping @Sendable (Int, Int) -> Void
-    ) async throws {
-        try await IndexScanCoordinator.shared.withPermit { [self] in
-            try await categorizeWithPermit(
-                assets: assets,
-                store: store,
-                onProgress: onProgress
-            )
-        }
-    }
-
-    private func categorizeWithPermit(
-        assets: [PhotoAsset],
-        store: IndexStore,
-        onProgress: @escaping @Sendable (Int, Int) -> Void
-    ) async throws {
-        let pendingIDs = Set(try await store.uncategorizedIdentifiers())
-        let pending = assets.filter { pendingIDs.contains($0.id) }
-        let total = pending.count
-        onProgress(0, total)
-
-        var batch: [String: CategoryMeasurement] = [:]
-        var processed = 0
-
-        try await ConcurrentScan.run(pending, maxConcurrency: maxConcurrency) { [self] asset in
-            await self.measureCategories(for: asset)
-        } onResult: { asset, measurement in
-            if let measurement { batch[asset.id] = measurement }
-            processed += 1
-            onProgress(processed, total)
-            if batch.count >= 40 {
-                try await store.applyCategories(batch, at: Date())
-                batch.removeAll(keepingCapacity: true)
-            }
-        }
-        if !batch.isEmpty {
-            try await store.applyCategories(batch, at: Date())
-        }
-    }
-
-    private func measureCategories(for asset: PhotoAsset) async -> CategoryMeasurement? {
-        guard let cgImage = await PhotoKitImages.workingImage(
-            for: asset.phAsset, side: thumbnailSize, resizeMode: .fast
-        ) else { return nil }
-        return try? await vision.categoryMeasurement(for: cgImage)
-    }
-
     // MARK: - Grouping
 
     /// Buckets assets into near-duplicate groups. Camera bursts group cheaply by
