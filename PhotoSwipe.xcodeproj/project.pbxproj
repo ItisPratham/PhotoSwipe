@@ -171,7 +171,6 @@
 		2981107A74443087108E74FA /* PhotoSwipe.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PhotoSwipe.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2D60A0DD49777428230A17B7 /* Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
 		2E669B2DF415E7D25AFFAA2F /* CleanupSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanupSummary.swift; sourceTree = "<group>"; };
-		37F5BDD1E0A4F35D1C5D7C0C /* FaceEmbedding.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = FaceEmbedding.mlpackage; sourceTree = "<group>"; };
 		38F397B9832AAB78B9E6EAE6 /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
 		3A1D814B7B80F36F157C2B0D /* BrowseViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseViewModel.swift; sourceTree = "<group>"; };
 		423B68AFFA5C10D691077D65 /* GridPrefetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridPrefetcher.swift; sourceTree = "<group>"; };
@@ -248,9 +247,6 @@
 		D490157011265CF60DAAF68F /* SearchEmbedder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchEmbedder.swift; sourceTree = "<group>"; };
 		D4BA778C640A9692125106FE /* MergeSuggestionsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MergeSuggestionsSheet.swift; sourceTree = "<group>"; };
 		D509A47F4B1AF296A7982336 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
-		D77E4411304BEB1000D89B67 /* MobileCLIPS2Image.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = MobileCLIPS2Image.mlpackage; sourceTree = "<group>"; };
-		D77E4412304BEB1000D89B67 /* MobileCLIPS2Text.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = MobileCLIPS2Text.mlpackage; sourceTree = "<group>"; };
-		D77E4415304BEB1000D89B67 /* mobileclip-provenance.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "mobileclip-provenance.json"; sourceTree = "<group>"; };
 		D9089112F4617831643CA519 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		DB2971310B774FD2B3E2A721 /* DuplicateGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateGroup.swift; sourceTree = "<group>"; };
 		DD6338753D3A338BAA01A682 /* PermissionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionView.swift; sourceTree = "<group>"; };
@@ -375,11 +371,7 @@
 				9C8CF1D1165DEA0C4119F99A /* Assets.xcassets */,
 				9C8CF1D1165DEA0C4119F99B /* ModelLicenses.txt */,
 				9C8CF1D1165DEA0C4119F99C /* PrivacyInfo.xcprivacy */,
-				37F5BDD1E0A4F35D1C5D7C0C /* FaceEmbedding.mlpackage */,
 				03AB91CD9F66CD48272AEF3F /* Info.plist */,
-				D77E4411304BEB1000D89B67 /* MobileCLIPS2Image.mlpackage */,
-				D77E4412304BEB1000D89B67 /* MobileCLIPS2Text.mlpackage */,
-				D77E4415304BEB1000D89B67 /* mobileclip-provenance.json */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
