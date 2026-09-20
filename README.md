@@ -330,8 +330,8 @@ old one.
 A face turned too far from the camera, or too poor for the model to place, is
 not allowed to start a person of its own — that is where most of the
 one-photo "people" came from. It can still join a person it clearly matches;
-otherwise it waits in **Unsorted faces**, one tile at the end of the grid,
-where the same Select photos works. It is not a person: it has no name, it
+otherwise it waits in **Unsorted faces**, a row above the people grid, where
+the same Select photos works. It is not a person: it has no name, it
 cannot be hidden or merged, it is not offered as a Search person chip, and it
 is not in the people count. People you already have are left exactly as they
 are.
