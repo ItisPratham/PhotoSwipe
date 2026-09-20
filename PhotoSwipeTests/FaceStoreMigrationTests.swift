@@ -25,6 +25,69 @@ final class FaceStoreMigrationTests: XCTestCase {
         let wiped = try await store.scannedAssetIdentifiers()
         XCTAssertTrue(wiped.isEmpty)
     }
+
+    /// `FaceContainer` calls `fatalError` when the store will not open, so a
+    /// model change that needs a migration plan crashes the app on launch
+    /// rather than degrading. This writes a real file-backed store, drops that
+    /// container, and opens the file again with a second one: the scanned
+    /// assets, the face quality and the cluster assignment all have to survive.
+    ///
+    /// `PHOTOSWIPE_FACE_STORE` puts the store at a chosen path and keeps it
+    /// afterwards: pointed at a new path it writes one, pointed at a store an
+    /// earlier build wrote it only reads. That pair is the migration check.
+    func testAnOnDiskStoreReopensWithItsRowsIntact() async throws {
+        let kept = ProcessInfo.processInfo.environment["PHOTOSWIPE_FACE_STORE"]
+        let url = kept.map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.temporaryDirectory
+                .appendingPathComponent("face-reopen-\(UUID().uuidString).store")
+        print("[store] \(url.path)")
+        if kept == nil {
+            addTeardownBlock {
+                for suffix in ["", "-shm", "-wal"] {
+                    try? FileManager.default.removeItem(atPath: url.path + suffix)
+                }
+            }
+        }
+
+        let store = FaceStore(modelContainer: try Self.container(at: url))
+        try await store.prepareFaceEmbeddings(modelFingerprint: Self.reopenFingerprint)
+        if try await store.scannedAssetIdentifiers().isEmpty {
+            try await store.insert(faces: [Self.reopenFace],
+                                   scannedAssetIDs: ["asset", "faceless"],
+                                   at: .now)
+        }
+
+        let reopened = FaceStore(modelContainer: try Self.container(at: url))
+        // The same fingerprint, so `prepare` keeps the rows instead of wiping.
+        try await reopened.prepareFaceEmbeddings(modelFingerprint: Self.reopenFingerprint)
+        let scanned = try await reopened.scannedAssetIdentifiers()
+        let quality = try await reopened.bestFaceQualityByAsset()
+        let clustered = try await reopened.clusteredFaces()
+        XCTAssertEqual(scanned, ["asset", "faceless"])
+        XCTAssertEqual(quality, ["asset": 0.75])
+        XCTAssertEqual(clustered.map(\.personID), ["person"])
+    }
+
+    private static let reopenFingerprint = "auraface:reopen"
+
+    private static var reopenFace: FaceObservation {
+        var embedding = [Float](repeating: 0, count: 512)
+        embedding[0] = 1
+        return FaceObservation(localIdentifier: "asset",
+                               faceIndex: 0,
+                               embedding: embedding,
+                               quality: 0.75,
+                               boundingBox: CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.4),
+                               personID: "person")
+    }
+
+    private static func container(at url: URL) throws -> ModelContainer {
+        let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self, FaceMetadata.self])
+        return try ModelContainer(
+            for: schema,
+            configurations: ModelConfiguration(schema: schema, url: url)
+        )
+    }
 }
 
 /// Faces the scan holds back (fix-64, fix-66): a side-on or poor face groups

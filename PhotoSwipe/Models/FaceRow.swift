@@ -9,6 +9,13 @@ import SwiftData
 /// UserDefaults, since embeddings are large.
 @Model
 final class FaceRow {
+    /// The two columns the store filters on that `faceID`'s uniqueness does not
+    /// already cover: every purge and cover lookup narrows by `localIdentifier`,
+    /// and every cluster read, merge and move narrows by `personID`. Both were
+    /// table scans. A unique attribute already carries its own index, so
+    /// `faceID` — and `ScannedAssetRow`/`PersonRow`/`AssetIndex` — need nothing.
+    #Index<FaceRow>([\.localIdentifier], [\.personID])
+
     @Attribute(.unique) var faceID: String
     var localIdentifier: String
     var faceIndex: Int
