@@ -447,6 +447,96 @@ final class FaceStoreCoverTests: XCTestCase {
         XCTAssertEqual(dismissed, [MergeSuggestion.pairKey("p", "q")])
     }
 
+    /// Moving photos out of a person: the faces of the chosen photos, all of
+    /// them in a photo holding two, go to a fresh person that starts unnamed
+    /// with the best moved face as its cover. What the user typed on the
+    /// source stays on the source.
+    func testMovingPhotosToANewPersonKeepsTheSourceAsItWas() async throws {
+        let store = try await makeStore()
+        let faces = [face(in: "a", quality: 0.9), face(in: "b", quality: 0.4),
+                     face(in: "b", quality: 0.6, index: 1), face(in: "c", quality: 0.5)]
+        try await store.insert(faces: faces, scannedAssetIDs: ["a", "b", "c"], at: .now)
+        try await store.applyClustering(
+            newPersons: [PersonSeed(personID: "p", coverAssetID: "a", coverFaceID: faces[0].faceID)],
+            assignments: Dictionary(uniqueKeysWithValues: faces.map { ($0.faceID, "p") }),
+            at: .now
+        )
+        try await store.rename(personID: "p", to: "Ada")
+
+        let moveResult = try await store.move(personID: "p", assetIDs: ["b"], into: nil, at: .now)
+        let new = try XCTUnwrap(moveResult)
+
+        let clusters = try await store.clusters()
+        let source = try XCTUnwrap(clusters.first { $0.personID == "p" })
+        XCTAssertEqual(source.name, "Ada")
+        XCTAssertEqual(source.photoIDs, ["a", "c"])
+        XCTAssertEqual(source.coverAssetID, "a", "the cover the user has must not move")
+        let moved = try XCTUnwrap(clusters.first { $0.personID == new })
+        XCTAssertNil(moved.name)
+        XCTAssertEqual(moved.faceCount, 2, "both faces of that person in the photo must move")
+        XCTAssertEqual(moved.coverFaceID, faces[2].faceID, "the best moved face is the cover")
+        let dismissed = try await store.dismissedMergePairs()
+        XCTAssertEqual(dismissed, [MergeSuggestion.pairKey("p", new)],
+                       "a split must not come back as a merge suggestion")
+    }
+
+    /// Moving into an existing person is the same write with the destination
+    /// named, and emptying the source deletes it the way a purge would.
+    func testMovingEveryPhotoIntoAnotherPersonDeletesTheEmptiedSource() async throws {
+        let store = try await makeStore()
+        let faces = [face(in: "a", quality: 0.9), face(in: "b", quality: 0.4)]
+        try await store.insert(faces: faces, scannedAssetIDs: ["a", "b"], at: .now)
+        try await store.applyClustering(
+            newPersons: [PersonSeed(personID: "p", coverAssetID: "a", coverFaceID: faces[0].faceID),
+                         PersonSeed(personID: "q", coverAssetID: "b", coverFaceID: faces[1].faceID)],
+            assignments: [faces[0].faceID: "p", faces[1].faceID: "q"],
+            at: .now
+        )
+        try await store.rename(personID: "q", to: "Bob")
+        try await store.dismissMerge("p", "q")
+
+        try await store.move(personID: "p", assetIDs: ["a"], into: "q", at: .now)
+
+        let clusters = try await store.clusters()
+        XCTAssertEqual(clusters.map(\.personID), ["q"], "the emptied source must go")
+        XCTAssertEqual(clusters.first?.name, "Bob", "the destination keeps its name")
+        XCTAssertEqual(clusters.first?.coverAssetID, "b", "and its cover")
+        XCTAssertEqual(clusters.first?.photoIDs, ["a", "b"])
+        let dismissed = try await store.dismissedMergePairs()
+        XCTAssertTrue(dismissed.isEmpty, "a declined pair must not outlive the person it names")
+    }
+
+    /// The move has to survive the next scan. Nothing re-clusters an assigned
+    /// face: `unclusteredFaces` is what the incremental path reads, and a
+    /// moved face is not in it.
+    func testAMovedFaceStaysPutWhenALaterScanFoldsInNewFaces() async throws {
+        let store = try await makeStore()
+        let first = face(in: "a", quality: 0.9)
+        try await store.insert(faces: [first], scannedAssetIDs: ["a"], at: .now)
+        try await store.applyClustering(
+            newPersons: [PersonSeed(personID: "p", coverAssetID: "a", coverFaceID: first.faceID)],
+            assignments: [first.faceID: "p"],
+            at: .now
+        )
+        let moveResult = try await store.move(personID: "p", assetIDs: ["a"], into: nil, at: .now)
+        let new = try XCTUnwrap(moveResult)
+
+        // A later scan finds another photo and clusters what it finds.
+        let second = face(in: "b", quality: 0.5)
+        try await store.insert(faces: [second], scannedAssetIDs: ["b"], at: .now)
+        let pending = try await store.unclusteredFaces()
+        XCTAssertEqual(pending.map(\.faceID), [second.faceID],
+                       "a moved face must not be offered for clustering again")
+        try await store.applyClustering(
+            newPersons: [PersonSeed(personID: "r", coverAssetID: "b", coverFaceID: second.faceID)],
+            assignments: [second.faceID: "r"],
+            at: .now
+        )
+
+        let clusters = try await store.clusters()
+        XCTAssertEqual(clusters.first { $0.personID == new }?.photoIDs, ["a"])
+    }
+
     /// Settings' "Delete People data" row: the faces, the people and the names
     /// go, consent goes with them, and a scan that is still unwinding cannot
     /// put a batch back into the store that was just emptied.
@@ -500,9 +590,9 @@ final class FaceStoreCoverTests: XCTestCase {
         return store
     }
 
-    private func face(in assetID: String, quality: Float) -> FaceObservation {
+    private func face(in assetID: String, quality: Float, index: Int = 0) -> FaceObservation {
         FaceObservation(localIdentifier: assetID,
-                        faceIndex: 0,
+                        faceIndex: index,
                         embedding: [1, 0, 0],
                         quality: quality,
                         boundingBox: CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2),

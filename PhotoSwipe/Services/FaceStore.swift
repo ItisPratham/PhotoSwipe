@@ -366,6 +366,59 @@ actor FaceStore {
         try modelContext.save()
     }
 
+    /// Moves this person's faces in `assetIDs` to another person — an existing
+    /// `destination`, or a new one when it is nil — and returns the person they
+    /// now belong to. The screen the user selects in is a photo grid, so the
+    /// unit is a photo: where one photo holds two faces of this person, both
+    /// of them move.
+    ///
+    /// The source keeps its name and falls back to another cover through
+    /// `clusters()`; left with no faces at all it is deleted the way `purge`
+    /// deletes an emptied person. The destination's name and cover are never
+    /// touched.
+    @discardableResult
+    func move(personID source: String, assetIDs: Set<String>,
+              into destination: String?, at createdAt: Date) throws -> String? {
+        guard isPrepared, !assetIDs.isEmpty else { return nil }
+        let moved = try faceRows(withAssetIDs: Array(assetIDs),
+                                 properties: [\.faceID, \.localIdentifier, \.personID, \.quality])
+            .filter { $0.personID == source }
+        guard !moved.isEmpty else { return nil }
+
+        let dest = destination ?? UUID().uuidString
+        if destination == nil {
+            // Cover by the same rule `clusters()` falls back to: the best face
+            // of the ones that moved. The new person starts unnamed.
+            let cover = moved.max { $0.quality < $1.quality }
+            modelContext.insert(PersonRow(personID: dest,
+                                          coverAssetID: cover?.localIdentifier,
+                                          coverFaceID: cover?.faceID,
+                                          createdAt: createdAt))
+        }
+        for row in moved { row.personID = dest }
+        // Saved before the count below, so it cannot see a face this pass has
+        // already moved away.
+        try modelContext.save()
+
+        var remaining = FetchDescriptor<FaceRow>(predicate: #Predicate { $0.personID == source })
+        remaining.propertiesToFetch = [\.personID]
+        let emptied = try modelContext.fetch(remaining).isEmpty
+        // A source with no person row of its own has nothing to delete and
+        // nothing to decline.
+        if let sourceRow = try person(source) {
+            if emptied {
+                modelContext.delete(sourceRow)
+                try forgetDismissedMerges(of: [source])
+                try modelContext.save()
+            } else {
+                // The two centroids are close by construction, so without this
+                // the split comes straight back as a merge suggestion.
+                try dismissMerge(source, dest)
+            }
+        }
+        return dest
+    }
+
     /// Drops faces and scanned-asset markers for assets no longer in the library,
     /// then removes any person left with no faces. One pass over the face rows
     /// (identifier and person columns only) serves both the deletion and the
