@@ -50,11 +50,10 @@ enum ImageQuality {
         return standardDeviation * standardDeviation
     }
 
-    /// Vision's aesthetics judgement, iOS 18 and later: the overall score
-    /// (−1…1) and whether the image is a "utility" shot (receipt, document,
-    /// screenshot-like). Nil on earlier systems or when the request fails.
+    /// Vision's aesthetics judgement: the overall score (−1…1) and whether the
+    /// image is a "utility" shot (receipt, document, screenshot-like). Nil when
+    /// the request fails.
     static func aesthetics(of cgImage: CGImage) -> (score: Float, isUtility: Bool)? {
-        guard #available(iOS 18.0, *) else { return nil }
         let request = VNCalculateImageAestheticsScoresRequest()
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         guard (try? handler.perform([request])) != nil,

@@ -210,7 +210,6 @@ actor IndexVisionProcessor {
         of image: CGImage,
         cancellation: CancellationState
     ) throws -> (score: Float, isUtility: Bool)? {
-        guard #available(iOS 18.0, *) else { return nil }
         let request = VNCalculateImageAestheticsScoresRequest()
         do {
             try perform([request], on: image, label: "aesthetics", cancellation: cancellation)
