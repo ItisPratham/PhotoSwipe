@@ -34,11 +34,13 @@ Local.xcconfig
 .claude/
 .agents/
 
-## Face-model conversion tooling — local, one-time (scripts/convert_adaface.py,
-## scripts/convert_sface.py). Neither the large source models (AdaFace .ckpt
-## ~700 MB, SFace .onnx), the Python venv, nor the converted 83 MB .mlpackage
-## are tracked (non-commercial weights + repo bloat). Regenerate the model
-## locally with convert_adaface.py; the app gates on its presence in Resources/.
+## Face-model conversion tooling — local, one-time (scripts/convert_auraface.py).
+## Neither the source models (an AdaFace .ckpt is ~700 MB, SFace ships .onnx),
+## the Python venv, nor the converted .mlpackage are tracked. Regenerate the
+## model locally with convert_auraface.py; the app gates on its presence in
+## Resources/. The retired AdaFace and SFace converters live in the tag
+## v6.1-mobileclip-adaface, and their outputs stay ignored here because those
+## files are still on disk.
 .venv/
 *.onnx
 *.ckpt
@@ -47,23 +49,21 @@ PhotoSwipe/Resources/FaceEmbedding.mlpackage/
 PhotoSwipe/Resources/AuraFace.mlpackage/
 PhotoSwipe/Resources/auraface-provenance.json
 
-## MobileCLIP S2 research-model conversion. Source and tokenizer files are
-## tracked; everything scripts/convert_mobileclip.py writes (model weights,
-## Core ML derivatives, parity fixtures, provenance) is local. The app gates
-## Search on the provenance file being present in Resources/.
+## Search-model conversion. Tokenizer resources are tracked; everything
+## scripts/convert_pe_core.py writes (model weights, Core ML derivatives,
+## provenance) is local. The app gates Search on the provenance file being
+## present in Resources/. The MobileCLIP S2 and SigLIP 2 paths below belong to
+## the retired era kept in the tag v6.1-mobileclip-adaface; they stay ignored
+## because those files are still on disk.
+PhotoSwipe/Resources/PECoreS16Image.mlpackage/
+PhotoSwipe/Resources/PECoreS16Text.mlpackage/
+PhotoSwipe/Resources/pe-core-s16-provenance.json
 PhotoSwipe/Resources/MobileCLIPS2Image.mlpackage/
 PhotoSwipe/Resources/MobileCLIPS2Text.mlpackage/
 PhotoSwipe/Resources/mobileclip-provenance.json
 PhotoSwipeTests/Fixtures/MobileCLIP/
 docs/mobileclip-provenance.json
 mobileclip_s2.pt
-PhotoSwipe/Resources/PECoreS16Image.mlpackage/
-PhotoSwipe/Resources/PECoreS16Text.mlpackage/
-PhotoSwipe/Resources/pe-core-s16-provenance.json
-
-## SigLIP 2, the distributable alternative (CC-BY 4.0 weights). Same rule: the
-## converter (scripts/convert_siglip2.py) and the Swift tokenizer are tracked,
-## everything the conversion produces is local.
 PhotoSwipe/Resources/SigLIP2Image.mlpackage/
 PhotoSwipe/Resources/SigLIP2Text.mlpackage/
 PhotoSwipe/Resources/siglip2-vocab.json
