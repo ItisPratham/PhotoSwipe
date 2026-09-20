@@ -15,7 +15,7 @@ import Foundation
 ///             by cosine similarity (a dot product on normalized vectors).
 ///
 /// Do NOT change channel order or normalization without updating both
-/// FaceAligner.swift and scripts/convert_adaface.py.
+/// FaceAligner.swift and scripts/convert_auraface.py.
 final class FaceEmbedder {
     static let shared = FaceEmbedder()
 
