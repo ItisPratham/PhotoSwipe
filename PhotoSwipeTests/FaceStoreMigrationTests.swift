@@ -27,6 +27,111 @@ final class FaceStoreMigrationTests: XCTestCase {
     }
 }
 
+/// Faces the scan holds back (fix-64): a side-on or poor face may join a
+/// person it matches, but it may not start one. Those wait in the unsorted
+/// bucket, which is a reserved person id and not a person.
+final class FaceUnsortedAssignmentTests: XCTestCase {
+    private static let dimension = 512
+
+    func testAHeldBackFaceJoinsACloseEnoughPersonButNeverStartsOne() {
+        let identity = Self.unitVector()
+        let existing = Self.face("a", embedding: identity, personID: "p")
+        let clusterer = FaceClusterer()
+
+        // Close to the person: it joins, exactly like any other face.
+        let near = Self.face("b", embedding: Self.blend(identity, Self.unitVector(), 0.3),
+                             canFound: false)
+        XCTAssertEqual(clusterer.assign(newFaces: [near], existingFaces: [existing])
+            .assignments[near.faceID], "p")
+
+        // Nothing like anybody: it waits in the bucket instead of becoming a
+        // person of its own.
+        let stranger = Self.face("c", embedding: Self.unitVector(), canFound: false)
+        let result = clusterer.assign(newFaces: [stranger], existingFaces: [existing])
+        XCTAssertEqual(result.assignments[stranger.faceID], FaceClusterer.unsortedPersonID)
+        XCTAssertTrue(result.newPersons.isEmpty, "a held-back face must not start a person")
+
+        // A good face in the same position does start one.
+        let frontal = Self.face("d", embedding: Self.unitVector())
+        let founded = clusterer.assign(newFaces: [frontal], existingFaces: [existing])
+        XCTAssertEqual(founded.newPersons.count, 1)
+        XCTAssertEqual(founded.assignments[frontal.faceID], founded.newPersons.first?.personID)
+    }
+
+    /// What the rest of the app sees: the bucket is not in the people, its
+    /// photos stay scanned, its faces are still offered for joining (and only
+    /// for joining), and the move from fix 62 files them.
+    func testTheUnsortedBucketIsNotAPerson() async throws {
+        let schema = Schema([FaceRow.self, PersonRow.self, ScannedAssetRow.self, FaceMetadata.self])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        )
+        let store = FaceStore(modelContainer: container)
+        try await store.prepareFaceEmbeddings(modelFingerprint: "test")
+
+        let person = Self.face("a", embedding: Self.unitVector())
+        let held = Self.face("b", embedding: Self.unitVector(), canFound: false)
+        try await store.insert(faces: [person, held], scannedAssetIDs: ["a", "b"], at: .now)
+        try await store.applyClustering(
+            newPersons: [PersonSeed(personID: "p", coverAssetID: "a", coverFaceID: person.faceID)],
+            assignments: [person.faceID: "p",
+                          held.faceID: FaceClusterer.unsortedPersonID],
+            at: .now
+        )
+
+        let people = try await store.clusters()
+        XCTAssertEqual(people.map(\.personID), ["p"], "the bucket must not be counted as a person")
+        let withBucket = try await store.clusters(includingUnsorted: true)
+        let bucket = try XCTUnwrap(withBucket.first { $0.isUnsorted })
+        XCTAssertEqual(bucket.displayName, "Unsorted faces")
+        XCTAssertEqual(bucket.photoIDs, ["b"])
+        XCTAssertNotNil(bucket.coverFaceID, "the tile needs a face to show")
+        let centroidFaces = try await store.clusteredFaces()
+        XCTAssertEqual(centroidFaces.map(\.faceID), [person.faceID],
+                       "the bucket must not get a centroid of its own")
+
+        // The photo stays scanned, so nothing re-detects or re-embeds it, and
+        // the face comes back only as a candidate to join a person.
+        let scanned = try await store.scannedAssetIdentifiers()
+        XCTAssertEqual(scanned, ["a", "b"])
+        let pending = try await store.unclusteredFaces()
+        XCTAssertEqual(pending.map(\.faceID), [held.faceID])
+        XCTAssertEqual(pending.first?.canFoundPerson, false)
+
+        // And the owner can file it by hand, with no cannot-link left behind
+        // naming a bucket.
+        try await store.move(personID: FaceClusterer.unsortedPersonID,
+                             assetIDs: ["b"], into: "p", at: .now)
+        let after = try await store.clusters(includingUnsorted: true)
+        XCTAssertEqual(after.count, 1)
+        XCTAssertEqual(after.first?.photoIDs, ["a", "b"])
+        let dismissed = try await store.dismissedMergePairs()
+        XCTAssertTrue(dismissed.isEmpty)
+    }
+
+    // MARK: - Helpers
+
+    private static func face(_ assetID: String, embedding: [Float],
+                             personID: String? = nil, canFound: Bool = true) -> FaceObservation {
+        FaceObservation(localIdentifier: assetID, faceIndex: 0, embedding: embedding,
+                        quality: 0.5,
+                        boundingBox: CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2),
+                        personID: personID, canFoundPerson: canFound)
+    }
+
+    private static func blend(_ base: [Float], _ other: [Float], _ weight: Float) -> [Float] {
+        var scale = weight
+        var out = [Float](repeating: 0, count: base.count)
+        vDSP_vsma(other, 1, &scale, base, 1, &out, 1, vDSP_Length(base.count))
+        return FaceEmbedder.l2normalized(out)
+    }
+
+    private static func unitVector() -> [Float] {
+        FaceEmbedder.l2normalized((0..<dimension).map { _ in Float.random(in: -1...1) })
+    }
+}
+
 #if DEBUG
 /// The DEBUG band diagnostic (fix-58) on planted labels: one identity split
 /// across two people the owner named the same, plus a second identity with a

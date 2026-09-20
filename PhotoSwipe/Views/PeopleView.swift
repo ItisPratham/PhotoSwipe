@@ -140,6 +140,15 @@ struct PeopleView: View {
                             PersonCoverPreview(cluster: cluster, service: service)
                         }
                     }
+                    // Last tile: the faces too side-on or too poor to start a
+                    // person. Opens the same grid, where they can be moved to
+                    // whoever they belong to.
+                    if let unsorted = viewModel.unsorted {
+                        NavigationLink(value: unsorted) {
+                            PersonCell(cluster: unsorted, service: service)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .padding()
             }

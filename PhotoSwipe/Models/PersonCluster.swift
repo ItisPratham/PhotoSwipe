@@ -23,7 +23,13 @@ struct PersonCluster: Identifiable, Sendable, Hashable {
     var id: String { personID }
     var photoCount: Int { photoIDs.count }
 
+    /// The bucket of faces the scan would not let start a person. One tile in
+    /// People, never a person: not named, hidden, merged, counted, or offered
+    /// as a person filter.
+    var isUnsorted: Bool { personID == FaceClusterer.unsortedPersonID }
+
     var displayName: String {
+        if isUnsorted { return "Unsorted faces" }
         if let name, !name.isEmpty { return name }
         return "Unnamed"
     }

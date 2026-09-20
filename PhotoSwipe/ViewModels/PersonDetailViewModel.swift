@@ -35,6 +35,9 @@ final class PersonDetailViewModel: ObservableObject {
 
     let personID: String
     let photoIDs: [String]
+    /// The unsorted bucket rather than a person: the screen then offers only
+    /// the photo selection, since there is nothing to name, hide or merge.
+    let isUnsorted: Bool
     private var cachedCandidates: [PersonCluster]?
 
     private let dateFormatter: DateFormatter = {
@@ -45,6 +48,7 @@ final class PersonDetailViewModel: ObservableObject {
         self.personID = cluster.personID
         self.photoIDs = cluster.photoIDs
         self.name = cluster.name
+        self.isUnsorted = cluster.isUnsorted
     }
 
     // MARK: - Navigation helpers
@@ -124,8 +128,8 @@ final class PersonDetailViewModel: ObservableObject {
     /// where the user left it. An empty grid means the person is gone.
     func move(assetIDs: Set<String>, into destination: String?) async {
         let store = await FaceStore.shared()
-        try? await store.move(personID: personID, assetIDs: assetIDs,
-                              into: destination, at: Date())
+        _ = try? await store.move(personID: personID, assetIDs: assetIDs,
+                                  into: destination, at: Date())
         assets.removeAll { assetIDs.contains($0.id) }
         cachedCandidates = nil
         recomputeGroups()

@@ -305,13 +305,18 @@ struct PersonDetailView: View {
     @ToolbarContentBuilder
     private var principalTitle: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            Button {
-                draftName = viewModel.name ?? ""
-                showRename = true
-            } label: {
-                Text(viewModel.name ?? "Unnamed")
-                    .font(.headline)
-                    .foregroundStyle(.primary)
+            // The unsorted bucket has no name to type on it.
+            if viewModel.isUnsorted {
+                Text("Unsorted faces").font(.headline)
+            } else {
+                Button {
+                    draftName = viewModel.name ?? ""
+                    showRename = true
+                } label: {
+                    Text(viewModel.name ?? "Unnamed")
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                }
             }
         }
     }
@@ -338,20 +343,22 @@ struct PersonDetailView: View {
                 } label: {
                     Label("Select photos", systemImage: "checkmark.circle")
                 }
-                Button {
-                    loadMergeCandidates()
-                } label: {
-                    Label("Merge into…", systemImage: "arrow.triangle.merge")
-                }
-                Button {
-                    loadAlsoWithCandidates()
-                } label: {
-                    Label("Also with…", systemImage: "person.2")
-                }
-                Button(role: .destructive) {
-                    Task { await viewModel.hidePerson(); dismiss() }
-                } label: {
-                    Label("Hide person", systemImage: "eye.slash")
+                if !viewModel.isUnsorted {
+                    Button {
+                        loadMergeCandidates()
+                    } label: {
+                        Label("Merge into…", systemImage: "arrow.triangle.merge")
+                    }
+                    Button {
+                        loadAlsoWithCandidates()
+                    } label: {
+                        Label("Also with…", systemImage: "person.2")
+                    }
+                    Button(role: .destructive) {
+                        Task { await viewModel.hidePerson(); dismiss() }
+                    } label: {
+                        Label("Hide person", systemImage: "eye.slash")
+                    }
                 }
                 #if DEBUG
                 Button {

@@ -28,6 +28,34 @@ final class FaceClusterer: Sendable {
     /// 0.65 − 0.9 × 0.18 = 0.488.
     static let defaultThreshold: Float = 0.488
 
+    /// The bucket for faces that may not start a person of their own. Not a
+    /// person: it has no `PersonRow`, it is never named, hidden, merged or
+    /// offered as a merge candidate, and People shows it as one tile.
+    ///
+    /// ponytail: a reserved id rather than leaving these faces unassigned.
+    /// Unassigned is what the *next* scan re-clusters, and by then Vision's
+    /// yaw is gone — the face would found a person on the second pass instead
+    /// of the first. The bucket is where "held back" persists without a
+    /// column. Upgrade path if a per-face flag ever gets stored: drop the
+    /// reserved id and read the flag.
+    static let unsortedPersonID = "unsorted"
+
+    /// A face at or past this yaw, in degrees, may not start a person. Vision
+    /// reported ±45…±90 on every fragment the owner identified on his own
+    /// library: at that angle one eye is hidden, so the five-point warp fills
+    /// half the crop with background and the embedding is not the person's.
+    static let maxFoundingYaw: Double = 45
+
+    /// And the capture-quality floor for the same decision. Starting value,
+    /// not a measured one.
+    ///
+    /// ponytail: 0.35 sits between the owner's fragments (best quality 0.23 to
+    /// 0.45) and his library (p10 0.29, p50 0.46), so it holds back the worst
+    /// faces without touching an ordinary one. Re-measure it against the
+    /// `[people] unsorted=` counts and the quality percentiles from the same
+    /// report before treating it as settled.
+    static let minFoundingQuality: Float = 0.35
+
     /// Stage-2 centroid-merge floor. Tracks the assignment threshold with a
     /// small margin (merging uses *averaged*, denoised centroids, so it can be
     /// only slightly stricter) and, crucially, has **no high floor** — so
@@ -139,6 +167,15 @@ final class FaceClusterer: Sendable {
             }
             if bestSim >= threshold, let pid = bestPID {
                 assignments[face.faceID] = pid
+                continue
+            }
+            // A side-on or poor face joins a person it clearly matches, but it
+            // cannot start one — a profile clusters with other profiles and
+            // fills People with strangers. It waits in the unsorted bucket
+            // instead, and a later scan gives it another chance to join as the
+            // person's centroid fills out.
+            guard face.canFoundPerson else {
+                assignments[face.faceID] = Self.unsortedPersonID
                 continue
             }
             var bestIdx = -1
@@ -283,6 +320,7 @@ extension FaceClusterer {
     /// convention `assign`, `mergeToFixpoint` and `mergeCandidates` use — never
     /// a distance.
     static func debugGroupingReport(clusters: [DebugCluster],
+                                    unsortedQualities: [Float] = [],
                                     threshold: Float = FaceClusterer.defaultThreshold,
                                     maxPairLines: Int = 20) -> [String] {
         let merge2 = mergeThreshold(for: threshold)
@@ -300,6 +338,15 @@ extension FaceClusterer {
                           + "(1 = identical); assign>=%.3f stage2merge>=%.3f suggestFloor>=%.3f",
                           pct(quality, 0.10), pct(quality, 0.50), pct(quality, 0.90),
                           threshold, merge2, suggest))
+        if !unsortedQualities.isEmpty {
+            // Anything under the floor was held back for its quality; the rest
+            // got there on yaw alone.
+            let poor = unsortedQualities.count { $0 < minFoundingQuality }
+            out.append(String(format: "[people] unsorted=%d heldForQuality=%d heldForYaw=%d "
+                              + "(floors: quality>=%.2f yaw<%.0f°)",
+                              unsortedQualities.count, poor, unsortedQualities.count - poor,
+                              minFoundingQuality, maxFoundingYaw))
+        }
 
         // Sweep floors: a small grid around the thresholds in force.
         let centroidGrid: [Float] = [threshold - 0.10, threshold - 0.05, threshold, merge2]

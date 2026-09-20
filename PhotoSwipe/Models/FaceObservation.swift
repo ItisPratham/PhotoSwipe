@@ -15,6 +15,11 @@ struct FaceObservation: Sendable, Hashable, Identifiable {
     /// origin, y-axis up, all values in 0…1).
     let boundingBox: CGRect
     var personID: String?
+    /// Whether this face is allowed to start a new person. False for the
+    /// side-on and poor faces the scan holds back (`FaceClusterer`), and for
+    /// anything already waiting in the unsorted bucket. Computed per face and
+    /// never stored: yaw is only in hand while Vision's observation is.
+    var canFoundPerson: Bool = true
 
     /// Stable unique id across the whole library.
     var id: String { "\(localIdentifier)#\(faceIndex)" }

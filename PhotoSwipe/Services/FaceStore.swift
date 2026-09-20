@@ -210,19 +210,32 @@ actor FaceStore {
 
     // MARK: - Reads
 
-    /// Faces that still need a cluster (new, unassigned, not ignored).
+    /// Faces that still need a cluster: the new ones, plus the ones waiting in
+    /// the unsorted bucket, which get another chance to join a person as
+    /// centroids fill out. Their snapshots carry `canFoundPerson == false`, so
+    /// joining is all they can do.
     func unclusteredFaces() throws -> [FaceObservation] {
         guard isPrepared else { return [] }
+        let unsorted = FaceClusterer.unsortedPersonID
         return try modelContext.fetch(
-            FetchDescriptor<FaceRow>(predicate: #Predicate { $0.personID == nil && !$0.isIgnored })
+            FetchDescriptor<FaceRow>(
+                predicate: #Predicate { ($0.personID == nil || $0.personID == unsorted)
+                    && !$0.isIgnored }
+            )
         ).map(Self.snapshot)
     }
 
-    /// Faces already assigned to a cluster (for computing centroids).
-    func clusteredFaces() throws -> [FaceObservation] {
+    /// Faces already assigned to a person (for computing centroids). The
+    /// unsorted bucket is not a person: including it would give it a centroid
+    /// to attract faces to, and a row in the merge suggestions.
+    func clusteredFaces(includingUnsorted: Bool = false) throws -> [FaceObservation] {
         guard isPrepared else { return [] }
+        let unsorted = FaceClusterer.unsortedPersonID
         return try modelContext.fetch(
-            FetchDescriptor<FaceRow>(predicate: #Predicate { $0.personID != nil && !$0.isIgnored })
+            FetchDescriptor<FaceRow>(
+                predicate: #Predicate { $0.personID != nil && !$0.isIgnored
+                    && (includingUnsorted || $0.personID != unsorted) }
+            )
         ).map(Self.snapshot)
     }
 
@@ -250,7 +263,10 @@ actor FaceStore {
     /// to the highest-quality face when the user hasn't chosen one, or when the
     /// one they chose is no longer in the library. Reads every column except
     /// the embedding.
-    func clusters() throws -> [PersonCluster] {
+    /// Only People asks for the unsorted bucket, and it shows it as its own
+    /// tile; everywhere else — Search's person chips, the merge and move
+    /// pickers, "Also with…" — a cluster is a person.
+    func clusters(includingUnsorted: Bool = false) throws -> [PersonCluster] {
         guard isPrepared else { return [] }
         var descriptor = FetchDescriptor<FaceRow>(
             predicate: #Predicate { $0.personID != nil && !$0.isIgnored }
@@ -269,6 +285,7 @@ actor FaceStore {
             guard let pid = face.personID else { continue }
             grouped[pid, default: []].append(face)
         }
+        if !includingUnsorted { grouped[FaceClusterer.unsortedPersonID] = nil }
 
         return grouped.map { pid, rows -> PersonCluster in
             let meta = personByID[pid]
@@ -584,7 +601,10 @@ actor FaceStore {
             quality: row.quality,
             boundingBox: CGRect(x: row.bboxX, y: row.bboxY,
                                 width: row.bboxWidth, height: row.bboxHeight),
-            personID: row.personID
+            personID: row.personID,
+            // A face already parked in the unsorted bucket was held back once
+            // and stays held back: the yaw that decided it is long gone.
+            canFoundPerson: row.personID == nil
         )
     }
 

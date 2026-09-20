@@ -26,6 +26,9 @@ final class PeopleViewModel: ObservableObject {
     /// Hidden people — kept out of the main grid but reachable so they can be
     /// unhidden. Without this the hide action would be a one-way trip.
     @Published private(set) var hiddenClusters: [PersonCluster] = []
+    /// The faces the scan held back from starting a person, as one tile at the
+    /// end of the grid. Nil while there are none.
+    @Published private(set) var unsorted: PersonCluster?
     /// True while re-running in the background with results already on screen.
     @Published private(set) var isRefreshing = false
     /// Pairs of visible people who may be the same person, most similar
@@ -204,13 +207,15 @@ final class PeopleViewModel: ObservableObject {
 
     private func loadClusters() async {
         let store = await FaceStore.shared()
-        let all = (try? await store.clusters()) ?? []
-        clusters = all.filter { !$0.isHidden }
-        hiddenClusters = all.filter { $0.isHidden }
-        phase = (clusters.isEmpty && hiddenClusters.isEmpty) ? .empty : .results
+        let all = (try? await store.clusters(includingUnsorted: true)) ?? []
+        unsorted = all.first { $0.isUnsorted }
+        let people = all.filter { !$0.isUnsorted }
+        clusters = people.filter { !$0.isHidden }
+        hiddenClusters = people.filter { $0.isHidden }
+        phase = (people.isEmpty && unsorted == nil) ? .empty : .results
         await refreshMergeSuggestions()
         #if DEBUG
-        await logGroupingBands(all)
+        await logGroupingBands(people)
         #endif
     }
 
@@ -303,7 +308,8 @@ final class PeopleViewModel: ObservableObject {
         }
         guard names.count > 1 else { return }
         let store = await FaceStore.shared()
-        guard let faces = try? await store.clusteredFaces(), !faces.isEmpty else { return }
+        guard let faces = try? await store.clusteredFaces(includingUnsorted: true),
+              !faces.isEmpty else { return }
 
         let order = all.map(\.personID)
         let cap = Self.debugSampleCap
@@ -317,6 +323,7 @@ final class PeopleViewModel: ObservableObject {
                 guard let pid = face.personID else { continue }
                 members[pid, default: []].append(face)
             }
+            let unsortedQualities = members[FaceClusterer.unsortedPersonID]?.map(\.quality) ?? []
             let centroids = FaceClusterer.centroids(of: faces)
             let input: [FaceClusterer.DebugCluster] = order.compactMap { pid in
                 guard let faces = members[pid], let centroid = centroids[pid] else { return nil }
@@ -327,7 +334,8 @@ final class PeopleViewModel: ObservableObject {
                     sample: faces.sorted { $0.quality > $1.quality }.prefix(cap).map(\.embedding)
                 )
             }
-            return FaceClusterer.debugGroupingReport(clusters: input)
+            return FaceClusterer.debugGroupingReport(clusters: input,
+                                                    unsortedQualities: unsortedQualities)
         }.value
 
         let report = lines.joined(separator: "\n")
