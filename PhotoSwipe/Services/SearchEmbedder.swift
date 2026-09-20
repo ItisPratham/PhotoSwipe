@@ -64,10 +64,9 @@ final class SearchEmbedder: @unchecked Sendable {
     var availability: Availability { Self.availability(in: bundle) }
 
     static func availability(in bundle: Bundle = .main) -> Availability {
-        // Report against whichever family is furthest along, so a half-copied
-        // SigLIP 2 install names the piece that is missing rather than
-        // complaining about MobileCLIP.
-        let spec = SearchModelSpec.installed(in: bundle) ?? Self.candidate(in: bundle)
+        // A half-copied install has no installed spec, so report against the
+        // release one and name the piece that is missing.
+        let spec = SearchModelSpec.installed(in: bundle) ?? .peCoreS16
         guard spec.modelURL(for: .image, in: bundle) != nil else { return .missingImageModel }
         guard spec.modelURL(for: .text, in: bundle) != nil else { return .missingTextModel }
         guard spec.hasTokenizerResources(in: bundle) else { return .missingTokenizer }
@@ -75,10 +74,6 @@ final class SearchEmbedder: @unchecked Sendable {
         // and every query would return nothing.
         guard spec.provenanceURL(in: bundle) != nil else { return .missingProvenance }
         return .ready
-    }
-
-    private static func candidate(in bundle: Bundle) -> SearchModelSpec {
-        .peCoreS16
     }
 
     /// Encodes a photo as little-endian Float16 values, one per dimension of

@@ -10,10 +10,9 @@ actor SearchIndex {
         SearchIndexMemoryPressure.start()
         return SearchIndex()
     }()
-    /// Cosine floor for a result, taken from the installed model: the two
-    /// families score on different scales, and a CLIP-calibrated floor filters
-    /// out every SigLIP result. The former two-tier "Show more" was dropped;
-    /// everything above the floor shows at once.
+    /// Cosine floor for a result, taken from the installed model, because
+    /// families score on different scales. The former two-tier "Show more" was
+    /// dropped; everything above the floor shows at once.
     static var defaultCutoff: Float { SearchEmbedder.spec.cutoff }
     static let resultLimit = 200
     /// How far below the best result a row may score and still be shown. This
