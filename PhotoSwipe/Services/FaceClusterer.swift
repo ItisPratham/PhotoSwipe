@@ -122,29 +122,8 @@ final class FaceClusterer: Sendable {
         let validNew = newFaces.filter { !$0.embedding.isEmpty }
         guard !validNew.isEmpty else { return Result(newPersons: [], assignments: [:]) }
 
-        // Compute one L2-normalized centroid per existing person from their
-        // stored face embeddings (sum → mean → normalize).
-        var sums: [String: [Float]] = [:]
-        var counts: [String: Int] = [:]
-        for face in existingFaces where !face.embedding.isEmpty {
-            guard let pid = face.personID else { continue }
-            if let existing = sums[pid] {
-                var added = [Float](repeating: 0, count: existing.count)
-                vDSP_vadd(existing, 1, face.embedding, 1, &added, 1, vDSP_Length(existing.count))
-                sums[pid] = added
-                counts[pid]! += 1
-            } else {
-                sums[pid] = face.embedding
-                counts[pid] = 1
-            }
-        }
-        let existingCentroids: [(pid: String, normMean: [Float])] = sums.compactMap { pid, sum in
-            guard let n = counts[pid] else { return nil }
-            var mean = [Float](repeating: 0, count: sum.count)
-            var divisor = Float(n)
-            vDSP_vsdiv(sum, 1, &divisor, &mean, 1, vDSP_Length(sum.count))
-            return (pid, FaceEmbedder.l2normalized(mean))
-        }
+        let existingCentroids: [(pid: String, normMean: [Float])] =
+            Self.centroids(of: existingFaces).map { ($0.key, $0.value) }
 
         // Assign each new face (best quality first) to the nearest existing
         // cluster, or accumulate into a fresh same-run bucket.
