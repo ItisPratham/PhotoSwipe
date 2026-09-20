@@ -328,13 +328,16 @@ merge the two again. To undo one, open the new person and merge it into the
 old one.
 
 A face turned too far from the camera, or too poor for the model to place, is
-not allowed to start a person of its own — that is where most of the
-one-photo "people" came from. It can still join a person it clearly matches;
-otherwise it waits in **Unsorted faces**, a row above the people grid, where
-the same Select photos works. It is not a person: it has no name, it
-cannot be hidden or merged, it is not offered as a Search person chip, and it
-is not in the people count. People you already have are left exactly as they
-are.
+not allowed to be the only reason a person exists, which is where most of the
+one-photo "people" came from. It groups like any other face, and the group it
+lands in becomes a person if it holds a face that may start one or if enough
+faces agree with each other. A group of such faces that matches somebody you
+already have joins them instead. Whatever is left over waits in **Unsorted
+faces**, a row above the people grid, where the same Select photos works. The
+bucket is not a person: it has no name, it cannot be hidden or merged, it is
+not offered as a Search person chip, and it is not in the people count. Every
+scan looks at it again, so a person who later gains a good photo picks up their
+poor ones. People you already have are left exactly as they are.
 
 ### Producing the face model (one-time, owner action)
 

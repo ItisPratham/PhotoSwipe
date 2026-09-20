@@ -129,6 +129,16 @@ No threshold was going to fix it. What shipped instead is a rule that stops
 those faces starting a person, one bucket that keeps them visible, and a way
 to move photos between people by hand.
 
+**A rule about a face is not a rule about a group.** Stopping those faces from
+starting a person also stopped them from starting a *group*, and the group was
+the whole mechanism: a poor face seeds a small cluster, other faces of the same
+person join, the average of six of them is a far better vector than any one,
+and stage 2 merges that cluster into the real person. Forbidding the first step
+silently removed the last, and 642 of 1,863 faces ended up in the bucket
+without one of them ever being compared to a person, because a scan from an
+empty store has no people to compare against yet. The rule belongs on what the
+group turned out to be, judged after clustering, not on the face going in.
+
 ## iOS
 
 **Give every SwiftData index its own file.** Two containers pointed at the
