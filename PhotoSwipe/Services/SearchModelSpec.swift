@@ -73,8 +73,6 @@ struct SearchModelSpec: Equatable {
 
     enum Role { case image, text }
 
-    var tokenizerResourceName: String { "clip-vocab.json" }
-
     func hasTokenizerResources(in bundle: Bundle) -> Bool {
         bundle.url(forResource: "clip-vocab", withExtension: "json") != nil
             && bundle.url(forResource: "clip-merges", withExtension: "txt") != nil

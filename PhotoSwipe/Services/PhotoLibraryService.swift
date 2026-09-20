@@ -788,15 +788,6 @@ final class PhotoLibraryService: NSObject, ObservableObject, PHPhotoLibraryChang
         }
     }
 
-    /// Whether the album still exists and accepts content — used by the
-    /// Settings picker to validate a remembered choice.
-    nonisolated func albumAcceptsContent(id albumID: String) -> Bool {
-        let collections = PHAssetCollection.fetchAssetCollections(
-            withLocalIdentifiers: [albumID], options: nil)
-        guard let collection = collections.firstObject else { return false }
-        return collection.canPerform(.addContent)
-    }
-
     nonisolated private static func resolve(assetID: String, albumID: String) -> (PHAsset, PHAssetCollection)? {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [assetID], options: nil).firstObject,
               let collection = PHAssetCollection.fetchAssetCollections(

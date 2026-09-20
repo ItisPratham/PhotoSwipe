@@ -14,9 +14,6 @@ import Foundation
 final class SerialTaskQueue {
     private var tasks: [Task<Void, Never>] = []
 
-    /// Whether any job is executing or waiting.
-    var isBusy: Bool { !tasks.isEmpty }
-
     /// Appends `job` to run after every previously enqueued job has finished.
     /// A job that was cancelled while waiting is skipped entirely.
     func enqueue(_ job: @escaping @MainActor () async -> Void) {

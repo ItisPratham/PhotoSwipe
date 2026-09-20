@@ -21,8 +21,6 @@ final class SimilarPhotosFinder {
     private var indexedIDs: Set<String> = []
     private var indexed: [IndexedAsset] = []
     private var loadedVersion: Int?
-    private var loadedCount = 0
-
     /// Whether `id` has a feature print, i.e. whether "More like this" can run
     /// for it. Reads only the identifier column, once per library version.
     func isIndexed(_ id: String, libraryVersion: Int) async -> Bool {

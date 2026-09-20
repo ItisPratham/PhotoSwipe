@@ -50,14 +50,6 @@ final class SwipeViewModel: ObservableObject {
         return assets[currentIndex]
     }
 
-    var isFinished: Bool {
-        !isLoading && currentIndex >= assets.count
-    }
-
-    var pendingDeletionCount: Int {
-        store.markedForDeletionIDs.count
-    }
-
     /// The next `limit` cards after the current one, for image prefetching.
     /// Empty at the end of the deck or while loading.
     func upcomingAssets(limit: Int) -> [PhotoAsset] {

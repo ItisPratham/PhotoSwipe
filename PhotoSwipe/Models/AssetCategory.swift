@@ -31,10 +31,6 @@ struct CategorySignals: Sendable, Hashable {
     /// Browse entry and are kept out of Memes.
     let isScreenshot: Bool
 
-    func label(_ identifier: String) -> Float? {
-        labels.first { $0.identifier == identifier }?.confidence
-    }
-
     /// Whether any of `identifiers` was reported at or above `minConfidence`.
     /// Category rules only ever see the precision-gated subset.
     func hasAny(_ identifiers: Set<String>, minConfidence: Float = 0.45) -> Bool {
