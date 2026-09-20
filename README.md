@@ -150,6 +150,9 @@ trained on captions rather than bare nouns. Every score then has the photo's
 score against a neutral "a photo" partly subtracted, which pushes down the
 images that match any text at all.
 
+The search field stays pinned above the results rather than scrolling away
+with them, and recent searches can be cleared from their own header.
+
 The labels come from `VNClassifyImageRequest`, which the scan has always run
 for Categories. Vision is an OS framework and bundles no model of its own.
 Storing those labels for search recall rather than category precision changed
@@ -177,7 +180,9 @@ the last swipe, the widget summary waits for the review file to reach disk,
 Search reports a failed query over existing results, Settings names the
 installed model, and stale compiled models are cleaned out of the bundle.
 
-The simulator build passes 52 regression tests.
+The simulator build passes 78 regression tests, beside the two performance
+classes (`SearchPerformanceTests` and `FacePerformanceTests`) that only run
+where the model packages are installed.
 
 Validated on device: signed App Group access from both the app and the widget,
 widget rendering from the shared summary, and all three intents through
@@ -443,7 +448,7 @@ store would let each container migrate the other's tables away on open.
 │   ├── Views/               # SwiftUI screens and components
 │   └── Resources/           # Assets, Info.plist, .mlpackages (ignored)
 ├── PhotoSwipeWidget/        # WidgetKit extension (reads the App Group summary)
-├── PhotoSwipeTests/         # Tokenizer, retrieval, streak, summary, link tests
+├── PhotoSwipeTests/         # Tokenizer, retrieval, face grouping, streak, summary, link tests
 ├── scripts/                 # convert_pe_core.py, convert_auraface.py
 ├── Design/                  # Owner-supplied app-icon source SVGs
 ├── LICENSE                  # All rights reserved
