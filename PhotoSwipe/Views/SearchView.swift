@@ -16,7 +16,7 @@ struct SearchView: View {
             .searchable(text: Binding(
                 get: { viewModel.query },
                 set: { viewModel.queryChanged($0, using: service) }
-            ), prompt: "Describe a photo")
+            ), placement: .navigationBarDrawer(displayMode: .always), prompt: "Describe a photo")
             .onSubmit(of: .search) { viewModel.submit(using: service) }
             .task {
                 prefetcher.attach(service)
