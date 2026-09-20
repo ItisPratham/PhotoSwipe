@@ -354,6 +354,8 @@ extension FaceClusterer {
             }
         }
 
+        out += nearestPersonLines(clusters, maxLines: maxPairLines)
+
         // Furthest-apart SAME pairs first: those are the splits to explain.
         for entry in same.sorted(by: { $0.centroid < $1.centroid }).prefix(maxPairLines) {
             let a = clusters[entry.a], b = clusters[entry.b]
@@ -365,6 +367,75 @@ extension FaceClusterer {
                               entry.centroid, entry.top3, entry.fracAbove,
                               mutualGrid.first ?? threshold, entry.mutual.first ?? 0))
         }
+        return out
+    }
+
+    // MARK: - DEBUG nearest-person ranking
+
+    /// A cluster this small is a fragment: a few faces the grouping broke off
+    /// somebody who also has a proper cluster. The device numbers put 139 of
+    /// 220 people at one face.
+    private static let fragmentMaxFaces = 3
+    /// How far ahead of the runner-up the nearest person has to be before an
+    /// automatic "file it there" rule would fire. Nothing uses these yet —
+    /// they are the grid this report sweeps.
+    private static let marginGrid: [Float] = [0.03, 0.05, 0.08, 0.10]
+
+    /// Could a fragment be filed automatically into the person it belongs to?
+    /// For every small named cluster this ranks every *other* person by
+    /// centroid similarity and reports where the bigger cluster of the same
+    /// name landed, then counts what the margin rule would get right and
+    /// wrong. A wrong answer here files somebody's face under another name,
+    /// so the wrong column is the one that decides whether the rule ships.
+    ///
+    /// ponytail: fragments × persons dot products on top of the pair pass this
+    /// report already runs, same DEBUG-only cost bounds.
+    private static func nearestPersonLines(_ clusters: [DebugCluster], maxLines: Int) -> [String] {
+        var fragments = 0
+        var rank1 = 0
+        var right = [Int](repeating: 0, count: marginGrid.count)
+        var wrong = [Int](repeating: 0, count: marginGrid.count)
+        var lines: [(rank: Int, text: String)] = []
+
+        for index in clusters.indices {
+            guard let label = clusters[index].label,
+                  clusters[index].qualities.count <= fragmentMaxFaces else { continue }
+            let ranked = clusters.indices
+                .filter { $0 != index }
+                .map { ($0, sim(clusters[index].centroid, clusters[$0].centroid)) }
+                .sorted { $0.1 > $1.1 }
+            guard let top = ranked.first else { continue }
+            let runnerUp = ranked.count > 1 ? ranked[1].1 : -1
+            let margin = top.1 - runnerUp
+            let winner = clusters[top.0].label
+            fragments += 1
+            if winner == label { rank1 += 1 }
+            for (slot, floor) in marginGrid.enumerated() where margin >= floor {
+                if winner == label { right[slot] += 1 } else if winner != nil { wrong[slot] += 1 }
+            }
+            // The same name on a bigger cluster is the answer the rule should
+            // have found; without one there is nothing to rank against.
+            guard let target = clusters.indices
+                    .filter({ $0 != index && clusters[$0].label == label })
+                    .max(by: { clusters[$0].qualities.count < clusters[$1].qualities.count }),
+                  let position = ranked.firstIndex(where: { $0.0 == target })
+            else { continue }
+            lines.append((position + 1, String(
+                format: "[people] nearest L%d P%02d→P%02d rank=%d/%d top1=%.3f top2=%.3f margin=%.3f",
+                label, index, target, position + 1, ranked.count, top.1, runnerUp, margin)))
+        }
+        guard fragments > 0 else { return [] }
+
+        // Worst rank first: a fragment whose own person is not even close is
+        // the case no margin can rescue.
+        var out = lines.sorted { $0.rank > $1.rank }.prefix(maxLines).map(\.text)
+        var summary = String(format: "[people] autofile fragments<=%dfaces n=%d rank1=%d",
+                             fragmentMaxFaces, fragments, rank1)
+        for (slot, floor) in marginGrid.enumerated() {
+            summary += String(format: " | margin>=%.2f right=%d wrong=%d",
+                              floor, right[slot], wrong[slot])
+        }
+        out.append(summary)
         return out
     }
 

@@ -78,6 +78,33 @@ final class FaceGroupingDiagnosticTests: XCTestCase {
         XCTAssertEqual(lines.filter { $0.contains("] pair L") }.count, 1)
     }
 
+    /// The nearest-person ranking: a two-face fragment of identity A, the big
+    /// A cluster it broke off, and a differently-named identity B. The rule
+    /// this measures would file the fragment into the person ranked first, so
+    /// the fragment's own person has to be rank 1 and no margin may score a
+    /// wrong hit.
+    func testFragmentRanksItsOwnPersonFirst() throws {
+        let identityA = Self.unitVector()
+        let clusters = [
+            Self.cluster(label: 0, around: identityA, count: 9),
+            Self.cluster(label: 1, around: Self.unitVector(), count: 6),
+            Self.cluster(label: 0, around: Self.blend(identityA, Self.unitVector(), 0.30), count: 2),
+        ]
+
+        let lines = FaceClusterer.debugGroupingReport(clusters: clusters)
+        print(lines.joined(separator: "\n"))
+
+        let nearest = try XCTUnwrap(lines.first { $0.contains("] nearest ") })
+        XCTAssertTrue(nearest.hasPrefix("[people] nearest L0 P02→P00 rank=1/2 "), nearest)
+        let summary = try XCTUnwrap(lines.first { $0.contains("autofile") })
+        XCTAssertTrue(summary.contains("n=1 rank1=1"), summary)
+        for floor in ["0.03", "0.05", "0.08", "0.10"] {
+            XCTAssertTrue(summary.contains("margin>=\(floor) right=1 wrong=0"), summary)
+        }
+        // The big clusters are not fragments, so they contribute no lines.
+        XCTAssertEqual(lines.filter { $0.contains("] nearest ") }.count, 1)
+    }
+
     /// Never prints a name: the labels are ordinals and the people are indices.
     func testReportCarriesNoIdentifiers() {
         let lines = FaceClusterer.debugGroupingReport(clusters: [
