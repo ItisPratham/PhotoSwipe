@@ -299,7 +299,8 @@ final class PeopleViewModel: ObservableObject {
     /// ponytail: O(named pairs × sample²) dot products with the sample capped at
     /// `debugSampleCap` faces per person, skipped above `debugPersonCap` people,
     /// and both the embedding read and the arithmetic off the main actor. The
-    /// read is the one the incremental scan already does per run.
+    /// read is the one the incremental scan already does per run, and the
+    /// what-if table re-uses it rather than reading again.
     private func logGroupingBands(_ all: [PersonCluster]) async {
         guard all.count <= Self.debugPersonCap else { return }
         // No guard on how many people are named: the overview and the
@@ -339,6 +340,7 @@ final class PeopleViewModel: ObservableObject {
             }
             return FaceClusterer.debugGroupingReport(clusters: input,
                                                     unsortedQualities: unsortedQualities)
+                + FaceClusterer.debugWhatIfLines(faces: faces)
         }.value
 
         let report = lines.joined(separator: "\n")

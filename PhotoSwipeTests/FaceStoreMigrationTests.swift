@@ -445,6 +445,27 @@ final class FaceGroupingDiagnosticTests: XCTestCase {
         XCTAssertEqual(lines.filter { $0.contains("] nearest ") }.count, 1)
     }
 
+    /// The what-if table on a planted store: six good faces of one identity and
+    /// two poor ones of another. The rules have to disagree in the one way the
+    /// constants are chosen from — whether the poor pair is a person.
+    func testWhatIfTableSeparatesTheRules() throws {
+        let good = Self.faces(around: Self.unitVector(), count: 6, quality: 0.80)
+        let poor = Self.faces(around: Self.unitVector(), count: 2, quality: 0.20)
+        let lines = FaceClusterer.debugWhatIfLines(faces: good + poor)
+        print(lines.joined(separator: "\n"))
+
+        XCTAssertEqual(lines.count, 6)
+        XCTAssertTrue(try XCTUnwrap(lines.first).contains("what-if n=8"), lines[0])
+        for (rule, expected) in [("everyoneMayFound", "persons=2 singletons=0 unsorted=0"),
+                                 ("poorMayOnlyJoin", "persons=1 singletons=0 unsorted=2"),
+                                 ("poorGroup>=1", "persons=2 singletons=0 unsorted=0"),
+                                 ("poorGroup>=2", "persons=2 singletons=0 unsorted=0"),
+                                 ("poorGroup>=3", "persons=1 singletons=0 unsorted=2")] {
+            let line = try XCTUnwrap(lines.first { $0.contains("what-if \(rule) ") }, rule)
+            XCTAssertTrue(line.contains(expected), line)
+        }
+    }
+
     /// Never prints a name: the labels are ordinals and the people are indices.
     func testReportCarriesNoIdentifiers() {
         let lines = FaceClusterer.debugGroupingReport(clusters: [
@@ -467,6 +488,17 @@ final class FaceGroupingDiagnosticTests: XCTestCase {
             centroid: FaceEmbedder.l2normalized(mean(members)),
             sample: members
         )
+    }
+
+    /// A tight group of faces around `centre`, all at the same quality.
+    private static func faces(around centre: [Float], count: Int,
+                              quality: Float) -> [FaceObservation] {
+        (0..<count).map { i in
+            FaceObservation(localIdentifier: "q\(Int(quality * 100))-\(i)", faceIndex: 0,
+                            embedding: blend(centre, unitVector(), 0.12), quality: quality,
+                            boundingBox: CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2),
+                            personID: nil)
+        }
     }
 
     /// `base` pulled `weight` of the way toward `other`, re-normalised.

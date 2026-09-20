@@ -487,6 +487,74 @@ extension FaceClusterer {
         return out
     }
 
+    // MARK: - DEBUG what-if table (fix-66)
+
+    /// Above this many faces the simulation is skipped rather than slowing a
+    /// Debug build's People reload down.
+    private static let whatIfFaceCap = 50_000
+
+    /// What the owner's own faces would group into under the rules this round
+    /// chose between. Clusters every stored face from scratch, in memory, once
+    /// per rule; writes nothing and touches no store.
+    ///
+    /// "Poor" here is **capture quality alone**. Yaw lives on Vision's
+    /// observation and is never stored, so a sharp side-on face counts as a
+    /// good one in every row — on the owner's device that was 249 of the 642
+    /// faces the shipped rule held back. So each row understates the effect by
+    /// about that much, and the rows are honest against *each other*, which is
+    /// what a constant gets chosen from.
+    ///
+    /// ponytail: five from-scratch clusterings on the detached task that has
+    /// already read the faces, bounded by `whatIfFaceCap` and timed in the
+    /// header so a library where this stops being free says so.
+    static func debugWhatIfLines(faces: [FaceObservation],
+                                 threshold: Float = FaceClusterer.defaultThreshold) -> [String] {
+        guard !faces.isEmpty, faces.count <= whatIfFaceCap else { return [] }
+        let clusterer = FaceClusterer()
+        let poorAware = faces.map { withFounding($0, $0.quality >= minFoundingQuality) }
+        let everyone = faces.map { withFounding($0, true) }
+
+        var rows: [String] = []
+        let elapsed = ContinuousClock().measure {
+            rows.append(whatIfLine("everyoneMayFound", clusterer.assign(
+                newFaces: everyone, existingFaces: [],
+                threshold: threshold, minimumPoorGroupSize: 1)))
+            rows.append(whatIfLine("poorMayOnlyJoin", clusterer.assign(
+                newFaces: poorAware, existingFaces: [],
+                threshold: threshold, minimumPoorGroupSize: nil)))
+            for size in [1, 2, 3] {
+                rows.append(whatIfLine("poorGroup>=\(size)", clusterer.assign(
+                    newFaces: poorAware, existingFaces: [],
+                    threshold: threshold, minimumPoorGroupSize: size)))
+            }
+        }
+        let seconds = Double(elapsed.components.seconds)
+            + Double(elapsed.components.attoseconds) / 1e18
+        return [String(format: "[people] what-if n=%d from scratch in %.2fs, nothing written; "
+                       + "poor = quality<%.2f only, yaw is not stored so every row understates it",
+                       faces.count, seconds, minFoundingQuality)] + rows
+    }
+
+    private static func withFounding(_ face: FaceObservation, _ canFound: Bool) -> FaceObservation {
+        var copy = face
+        copy.canFoundPerson = canFound
+        return copy
+    }
+
+    private static func whatIfLine(_ rule: String, _ result: Result) -> String {
+        var sizes: [String: Int] = [:]
+        var unsorted = 0
+        for personID in result.assignments.values {
+            if personID == unsortedPersonID { unsorted += 1 } else { sizes[personID, default: 0] += 1 }
+        }
+        let counts = sizes.values.sorted()
+        return String(format: "[people] what-if %@ persons=%d singletons=%d unsorted=%d max=%d "
+                      + "facesInPeople>=5=%d",
+                      rule.padding(toLength: 16, withPad: " ", startingAt: 0),
+                      counts.count, counts.count { $0 == 1 }, unsorted,
+                      counts.last ?? 0, counts.filter { $0 >= 5 }.reduce(0, +))
+    }
+
     // MARK: - DEBUG nearest-person ranking
 
     /// A cluster this small is a fragment: a few faces the grouping broke off
