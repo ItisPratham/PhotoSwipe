@@ -282,6 +282,64 @@ final class SearchIndexTests: XCTestCase {
         )
     }
 
+    /// The label-first path ranks twice off one matrix product. This pins that
+    /// the shared scores still carry each pass's own floor: the label pass
+    /// keeps a row far below the model cutoff, and the model pass drops it.
+    func testOneRankingInputsCallFeedsBothLabelAndModelPasses() async throws {
+        let store = try Self.makeEmbeddedStore(cosines: ["a": 0.95, "b": 0.10])
+        let index = SearchIndex()
+
+        let (rows, scores, baseline) = try await index.rankingInputs(
+            query: Self.unitVector(cosine: 1), store: store, libraryVersion: 1
+        )
+
+        XCTAssertEqual(Set(rows), ["a", "b"])
+        XCTAssertEqual(rows.count, scores.count)
+        XCTAssertNil(baseline, "no baseline vector was supplied")
+
+        let labelPass = SearchIndex.rank(
+            identifiers: rows, scores: scores, eligibleIdentifiers: ["b"],
+            cutoff: -.greatestFiniteMagnitude, baseline: baseline, applyMargin: false
+        )
+        let modelPass = SearchIndex.rank(
+            identifiers: rows, scores: scores,
+            cutoff: SearchIndex.defaultCutoff, baseline: baseline
+        )
+
+        XCTAssertEqual(labelPass.map(\.assetID), ["b"])
+        XCTAssertEqual(try XCTUnwrap(labelPass.first).score, 0.10, accuracy: 0.01)
+        XCTAssertEqual(modelPass.map(\.assetID), ["a"])
+        XCTAssertEqual(
+            SearchIndex.merge(labelMatches: labelPass, modelMatches: modelPass).map(\.assetID),
+            ["b", "a"]
+        )
+    }
+
+    /// A unit vector whose cosine against the first basis vector is `cosine`.
+    private static func unitVector(cosine: Float) -> [Float] {
+        var vector = [Float](repeating: 0, count: SearchEmbedder.dimension)
+        vector[0] = cosine
+        vector[1] = (1 - cosine * cosine).squareRoot()
+        return vector
+    }
+
+    private static func makeEmbeddedStore(cosines: [String: Float]) throws -> IndexStore {
+        let schema = Schema([AssetIndex.self, IndexMetadata.self])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        )
+        let context = ModelContext(container)
+        for (id, cosine) in cosines {
+            let row = AssetIndex(localIdentifier: id, vector: Data(), byteSize: 0, scannedAt: .now)
+            row.searchEmbedding = try SearchEmbedder.float16Data(for: unitVector(cosine: cosine))
+            row.embeddedAt = .now
+            context.insert(row)
+        }
+        try context.save()
+        return IndexStore(modelContainer: container)
+    }
+
     func testBaselineSubtractionDemotesGenericallyHighRows() {
         // The first row scores higher against the query but also scores high
         // against the neutral prompt — it is photogenic, not relevant.

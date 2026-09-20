@@ -66,31 +66,25 @@ actor SearchIndex {
     private var loadedLabelsVersion: Int?
     private var loadedLabelsRevision: Int?
 
-    func search(
+    /// Everything `rank` needs for one query: the row identifiers, the query's
+    /// scores against every row, and the cached baseline scores. One sgemv per
+    /// query, so the label pass and the model pass rank the same numbers
+    /// instead of each redoing the matrix product. `identifiers` comes back
+    /// empty when there is nothing to rank.
+    func rankingInputs(
         query: [Float],
         store: IndexStore,
         libraryVersion: Int,
-        eligibleIdentifiers: Set<String>? = nil,
-        cutoff: Float = SearchIndex.defaultCutoff,
-        baseline: [Float]? = nil,
-        applyMargin: Bool = true
-    ) async throws -> [SearchResult] {
+        baseline: [Float]? = nil
+    ) async throws -> (identifiers: [String], scores: [Float], baseline: [Float]?) {
         try Task.checkCancellation()
         try await loadIfNeeded(store: store, libraryVersion: libraryVersion)
-        guard !identifiers.isEmpty, let query = Self.normalized(query) else { return [] }
+        guard !identifiers.isEmpty, let query = Self.normalized(query) else { return ([], [], nil) }
 
         let scores = Self.scores(query: query, matrix: matrix, rows: identifiers.count)
         let baselineScores = cachedBaselineScores(for: baseline)
         try Task.checkCancellation()
-
-        return Self.rank(
-            identifiers: identifiers,
-            scores: scores,
-            eligibleIdentifiers: eligibleIdentifiers,
-            cutoff: cutoff,
-            baseline: baselineScores,
-            applyMargin: applyMargin
-        )
+        return (identifiers, scores, baselineScores)
     }
 
     /// nil whenever the caller has no baseline or it cannot be normalised —

@@ -319,24 +319,30 @@ final class SearchViewModel: ObservableObject {
                 store: indexStore,
                 libraryVersion: service.libraryVersion
             )
+            // Both passes rank the same scores, so the query costs one sgemv.
+            let (rows, scores, rowBaseline) = try await SearchIndex.shared.rankingInputs(
+                query: vector,
+                store: indexStore,
+                libraryVersion: service.libraryVersion,
+                baseline: baselineVector
+            )
             // Inside a set the labels already vouched for, the cosine floor is
             // not separating anything — it only throws away correct photos the
             // model happens to score low. Rank them, do not filter them.
-            let labelResults = labelled.isEmpty ? [] : try await SearchIndex.shared.search(
-                query: vector,
-                store: indexStore,
-                libraryVersion: service.libraryVersion,
+            let labelResults = labelled.isEmpty || rows.isEmpty ? [] : SearchIndex.rank(
+                identifiers: rows,
+                scores: scores,
                 eligibleIdentifiers: Set(labelled.keys),
                 cutoff: -.greatestFiniteMagnitude,
-                baseline: baselineVector,
+                baseline: rowBaseline,
                 applyMargin: false
             )
-            let modelResults = try await SearchIndex.shared.search(
-                query: vector,
-                store: indexStore,
-                libraryVersion: service.libraryVersion,
+            let modelResults = rows.isEmpty ? [] : SearchIndex.rank(
+                identifiers: rows,
+                scores: scores,
                 eligibleIdentifiers: eligible,
-                baseline: baselineVector
+                cutoff: SearchIndex.defaultCutoff,
+                baseline: rowBaseline
             )
             let found = SearchIndex.merge(labelMatches: labelResults, modelMatches: modelResults)
             #if DEBUG
