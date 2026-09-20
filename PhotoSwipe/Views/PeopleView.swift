@@ -120,6 +120,7 @@ struct PeopleView: View {
         VStack(spacing: 0) {
             peopleHeader
             suggestionsSection
+            unsortedSection
             hiddenSection
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 16) {
@@ -139,15 +140,6 @@ struct PeopleView: View {
                         } preview: {
                             PersonCoverPreview(cluster: cluster, service: service)
                         }
-                    }
-                    // Last tile: the faces too side-on or too poor to start a
-                    // person. Opens the same grid, where they can be moved to
-                    // whoever they belong to.
-                    if let unsorted = viewModel.unsorted {
-                        NavigationLink(value: unsorted) {
-                            PersonCell(cluster: unsorted, service: service)
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
                 .padding()
@@ -183,6 +175,37 @@ struct PeopleView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Review people who may be the same person")
+            Divider()
+                .padding(.horizontal, Theme.Spacing.screenMargin)
+        }
+    }
+
+    /// The faces too side-on or too poor to start a person, as a row above the
+    /// grid rather than a tile at the end of it — with a couple of hundred
+    /// people the end of the grid is somewhere nobody scrolls. Same shape as
+    /// the rows beside it; it opens the same detail screen a person does.
+    @ViewBuilder
+    private var unsortedSection: some View {
+        if let unsorted = viewModel.unsorted {
+            NavigationLink(value: unsorted) {
+                HStack {
+                    Image(systemName: "person.crop.circle.badge.questionmark")
+                        .foregroundStyle(.secondary)
+                    Text("Unsorted faces")
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text("\(unsorted.photoCount)")
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, Theme.Spacing.screenMargin)
+                .frame(height: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Faces that couldn't be grouped, to file by hand")
             Divider()
                 .padding(.horizontal, Theme.Spacing.screenMargin)
         }
