@@ -5,7 +5,10 @@
 Current release builds select only PE-Core-S16-384 for Search and AuraFace-v1
 for People. The MobileCLIP, SigLIP 2, AdaFace, and SFace notes below remain as
 historical conversion documentation; the build phase removes their compiled
-artifacts rather than copying them into the app.
+artifacts rather than copying them into the app. None of the code they describe
+is on this branch any more. The converter scripts, the SentencePiece tokenizer
+and the runtime that could select those families are in the tag
+`v6.1-mobileclip-adaface`.
 
 Label-based search matching uses `VNClassifyImageRequest` from Apple's Vision
 framework, which ships with the OS. No model or taxonomy is bundled or
@@ -48,7 +51,7 @@ reintroduces them.
 
 **Source:** https://github.com/mk-minchul/AdaFace  
 **Was used for:** On-device face embedding (detect → align → embed pipeline) in the People feature.  
-**Conversion:** PyTorch checkpoint converted to Core ML at fp16 via `scripts/convert_adaface.py`.  
+**Conversion:** PyTorch checkpoint converted to Core ML at fp16 by a script now in the tag `v6.1-mobileclip-adaface`.  
 **Former asset:** `PhotoSwipe/Resources/FaceEmbedding.mlpackage`
 
 ### Code License (MIT)
@@ -96,7 +99,7 @@ THE SOFTWARE.
 
 **Source:** https://github.com/opencv/opencv_zoo (face_recognition_sface_2021dec.onnx)  
 **License:** Apache License 2.0 (code and weights — commercially safe)  
-**Would replace:** `FaceEmbedding.mlpackage` — swap via `scripts/convert_sface.py`.
+**Would replace:** `FaceEmbedding.mlpackage`. The swap script is in the tag `v6.1-mobileclip-adaface`.
 
 ---
 
@@ -106,7 +109,8 @@ THE SOFTWARE.
 Copyright © 2024 Apple Inc. **Tokenizer resources:** `clip-vocab.json` and
 `clip-merges.txt`, copied unchanged from Apple's iOS sample. **Potential model
 assets:** `MobileCLIPS2Image.mlpackage` and `MobileCLIPS2Text.mlpackage`, produced
-from the Apple `mobileclip_s2.pt` checkpoint by `scripts/convert_mobileclip.py`.
+from the Apple `mobileclip_s2.pt` checkpoint by a converter now in the tag
+`v6.1-mobileclip-adaface`.
 
 The two tokenizer files are the only third-party artifacts this repository
 contains, and they are MIT, not research-licensed. Apple's notice, which
@@ -153,34 +157,34 @@ include this attribution:
 > Apple Machine Learning Research Model is licensed under the Apple Machine
 > Learning Research Model License Agreement.
 
-MobileCLIP checkpoints and converted model packages are not tracked here;
-the tokenizer vocabulary and merges are tracked. A build that has been given locally
-converted packages bundles them, and that build is a research evaluation build
-which must not be distributed or sold.
+MobileCLIP checkpoints and converted model packages were never tracked here.
+The tokenizer vocabulary and merges still are, because PE-Core reads the same
+CLIP tokenizer. No build on this branch loads a MobileCLIP package; a research
+evaluation build that did must not be distributed or sold.
 
-The converter requires a local Apple checkout and checkpoint, records its
+The converter needed a local Apple checkout and checkpoint, and recorded its
 source commit, checkpoint SHA-256, dependency versions, date, and deployment
-target in `docs/mobileclip-provenance.json`, and leaves model artifacts ignored.
+target in a provenance file. It is in the tag `v6.1-mobileclip-adaface`.
 
 ---
 
-## SigLIP 2 (experimental search alternative — not bundled here)
+## SigLIP 2 (retired search alternative — never bundled)
 
 **Source:** Google's SigLIP 2 image–text encoders, released through
 [google-research/big_vision](https://github.com/google-research/big_vision).
 Checkpoints are published as `.npz` files under
 `storage.googleapis.com/big_vision/siglip2/` and mirrored on Hugging Face.
-**Replaces:** `MobileCLIPS2Image.mlpackage` and `MobileCLIPS2Text.mlpackage`,
-and with them the research-only restriction that keeps a search build
-undistributable. Convert a local checkpoint with `scripts/convert_siglip2.py`;
-the app picks up `SigLIP2Image.mlpackage`, `SigLIP2Text.mlpackage`,
-`siglip2-vocab.json`, and `siglip2-provenance.json` when MobileCLIP is absent.
-Nothing SigLIP 2 produces is tracked in this repository.
+**Would have replaced:** `MobileCLIPS2Image.mlpackage` and
+`MobileCLIPS2Text.mlpackage`, and with them the research-only restriction that
+kept a search build undistributable. Nothing SigLIP 2 produces was ever tracked
+in this repository.
 
-Runtime, conversion, and optional build-resource integration are complete.
-Real-checkpoint conversion and device validation remain deferred, so SigLIP 2
-is experimental. License eligibility alone does not establish that this path
-has been validated for distribution.
+Conversion and runtime support were written and never validated on a real
+checkpoint or a device. PE-Core-S16-384 took the distributable-model slot
+instead, so this branch cannot load a SigLIP 2 package at all. The converter,
+the SentencePiece tokenizer and the family selection are in the tag
+`v6.1-mobileclip-adaface`. License eligibility alone never established that
+this path was fit to distribute.
 
 **License (read from the repository on 2026-09-05):** the SigLIP 2 checkpoint
 page states, verbatim:
@@ -204,12 +208,13 @@ stated. The Acknowledgements screen and this file must name SigLIP 2 and say
 the weights were converted to Core ML as split image and text encoders at
 Float16 internal precision.
 
-**What the app does differently for it.** SigLIP 2 is a different model family,
-not a renamed MobileCLIP, and `SearchModelSpec` holds each difference:
+**What the app did differently for it.** SigLIP 2 is a different model family,
+not a renamed MobileCLIP, and the retired `SearchModelSpec` case held each
+difference:
 
-* **Tokenizer.** The Gemma SentencePiece vocabulary, 256k pieces, ported in
-  `SentencePieceTokenizer` (Unigram, Viterbi segmentation, byte fallback).
-  CLIP's byte-pair encoding and its bundled merges do not apply.
+* **Tokenizer.** The Gemma SentencePiece vocabulary, 256k pieces, ported in a
+  `SentencePieceTokenizer` that is now in the tag. Gemma's model is byte-pair,
+  with byte fallback; CLIP's own merges do not apply to it.
 * **Image preprocessing.** The whole frame is resized to the checkpoint's
   square resolution rather than cropped, then normalised with mean 0.5 and
   std 0.5. Fixed-resolution variants run from 224x224 to 512x512; the NaFlex

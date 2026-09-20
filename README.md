@@ -425,7 +425,7 @@ store would let each container migrate the other's tables away on open.
 │   └── Resources/           # Assets, Info.plist, .mlpackages (ignored)
 ├── PhotoSwipeWidget/        # WidgetKit extension (reads the App Group summary)
 ├── PhotoSwipeTests/         # Tokenizer, retrieval, streak, summary, link tests
-├── scripts/                 # convert_adaface.py, convert_sface.py, convert_mobileclip.py, convert_siglip2.py
+├── scripts/                 # convert_pe_core.py, convert_auraface.py
 ├── Design/                  # Owner-supplied app-icon source SVGs
 ├── LICENSE                  # All rights reserved
 └── THIRD_PARTY_LICENSES.md  # Model and DMScrollBar license notes
@@ -435,6 +435,6 @@ store would let each container migrate the other's tables away on open.
 edit the pbxproj by hand and check the result with a build. There is no spec to
 generate it from. Converter fixtures stay local.
 
-Of the Markdown documentation, only `README.md` and `THIRD_PARTY_LICENSES.md`
-are tracked. The build briefs, engineering notes under `docs/`, and personal
-scratch notes stay local.
+Of the Markdown documentation, only `README.md`, `THIRD_PARTY_LICENSES.md` and
+`LEARNINGS.md` are tracked. The build briefs, engineering notes under `docs/`,
+and personal scratch notes stay local.
