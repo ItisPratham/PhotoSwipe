@@ -386,9 +386,9 @@ needs the **App Groups** capability with `group.com.prathamshah.albumsweep` on
 both the app and the `PhotoSwipeWidget` target. Without it the app still runs;
 the widget and the two read-only intents just have nothing to read.
 
-Every Core ML package is git-ignored and optional at build time. A build phase
-compiles whichever ones it finds, so a fresh clone builds with no models at all
-and the features they back stay switched off. The committed Xcode project is
+Every Core ML package is git-ignored. Debug builds work without them and disable
+the features they back; Release builds require all three packages and their
+provenance files. The committed Xcode project is
 the source of truth. The marketing version is set once at the project level
 (`MARKETING_VERSION`) and `Info.plist` reads it from there, so a release bump
 is one edit.
@@ -461,6 +461,24 @@ store would let each container migrate the other's tables away on open.
 edit the pbxproj by hand and check the result with a build. There is no spec to
 generate it from. Converter fixtures stay local.
 
-Of the Markdown documentation, only `README.md`, `THIRD_PARTY_LICENSES.md` and
-`LEARNINGS.md` are tracked. The build briefs, engineering notes under `docs/`,
-and personal scratch notes stay local.
+Shared agent instructions live in [AGENTS.md](AGENTS.md). Independent tasks use separate
+branches and worktrees; one integrator verifies their combined changes. Every agent
+should read that file before editing.
+
+Run the shared Debug build and non-performance tests with an installed simulator:
+
+```sh
+xcrun simctl list devices available
+./scripts/verify.sh --destination 'platform=iOS Simulator,id=<UDID>'
+```
+
+The command creates fresh build output and records the revision, source fingerprint,
+commands and results. It rejects a pass if the source changes during verification.
+Run `./scripts/verify.sh --release` separately with the local model packages installed;
+this checks an unsigned Release build, not signing or an App Store archive. Device
+behaviour and performance still need checks on a real phone.
+
+`AGENTS.md`, `docs/DECISIONS.md`, `README.md`, `THIRD_PARTY_LICENSES.md` and
+`LEARNINGS.md` are tracked. Other engineering notes, build briefs and personal
+scratch notes stay local. Historical references in the decision log may therefore
+point to files available only in the owner's original checkout.

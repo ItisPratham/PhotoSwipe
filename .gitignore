@@ -82,13 +82,16 @@ demo/
 *.swp
 *.save
 
-## Markdown — only the README and license notes are tracked. Version briefs,
-## engineering notes (docs/), and personal scratchpads stay local.
+## Markdown — shared instructions, decisions and public docs travel with Git.
+## Version briefs, other engineering notes and personal scratchpads stay local.
 *.md
 !README.md
 !THIRD_PARTY_LICENSES.md
 !LEARNINGS.md
-docs/
+!AGENTS.md
+!docs/
+docs/**
+!docs/DECISIONS.md
 
 ## Claude skills lock (local tooling state, like .agents/)
 skills-lock.json
