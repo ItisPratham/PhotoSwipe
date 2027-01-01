@@ -44,6 +44,27 @@ Bug reports and small fixes are welcome. Start with
 
 ---
 
+## Compared with Apple Photos
+
+Photos already does a lot of this. Album Sweep works on the same library and is
+mainly for getting through a big cleanup. I checked the Apple column against the
+iOS 27 iPhone User Guide on 1 January 2027.
+
+| | Album Sweep | Apple Photos (iOS 27) |
+| --- | --- | --- |
+| **Cleaning up** | Swipe each photo to keep or mark it, then review and delete one batch. It remembers what you've already judged. | [Delete one photo at a time, or select several](https://support.apple.com/guide/iphone/delete-or-hide-photos-and-videos-iphb4defbde9/ios). The guide describes no swipe review. |
+| **Duplicates** | Groups bursts and near-identical shots, suggests which to keep, and has a sensitivity control. | [Finds duplicates and merges them](https://support.apple.com/guide/iphone/merge-duplicate-photos-and-videos-iph1978d9c23/ios). Nothing to scan or set up. |
+| **Search** | Describe a photo on any iPhone with iOS 18 or later. Needs the search model. | [Dates, places, text, captions and categories](https://support.apple.com/guide/iphone/search-for-photos-and-videos-iph392d77d5f/ios) on every iPhone. Describing a photo needs Apple Intelligence (iPhone 15 Pro, or 16 and later). |
+| **People** | Groups faces after a scan you start, and lets you swipe through one person's photos. Needs the face model. | [Groups people, dogs and cats](https://support.apple.com/guide/iphone/find-and-name-people-and-pets-iph9c7ee918c/ios) on its own. |
+| **Categories** | Receipts, documents, whiteboards, food, pets and memes, each ready to swipe. | [Receipts, identity documents, handwriting, illustrations and QR codes](https://support.apple.com/guide/iphone/find-receipts-qr-codes-edited-photos-iph995007f21/ios), among others. |
+| **Biggest files** | Photos and videos sorted by size. | [Sorts by date added or date taken](https://support.apple.com/guide/iphone/sort-and-filter-the-photo-library-iph2e66e2f2c/ios). iPhone Storage in Settings can [suggest large files to review](https://support.apple.com/105061). |
+| **Syncing, editing, sharing** | None. | All built in. |
+
+If you only want to merge exact copies or find one photo, use Apple Photos.
+Album Sweep is for sitting down and clearing out thousands of them.
+
+---
+
 ## How the app is organised
 
 Four tabs, each with its own navigation stack, plus a settings gear in every
