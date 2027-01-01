@@ -8,20 +8,35 @@ without fear.
 Album Sweep runs entirely on your device. There's no account, no upload, and no
 tracking — your library never leaves your phone.
 
-Current version: **6.2** (iOS 18+). The app is called **Album Sweep** and ships
-as `com.prathamshah.albumsweep`. The Xcode project, its targets, the module and
+[![Watch the Album Sweep video on YouTube](https://i.ytimg.com/vi/BkitWdQ0-_o/maxresdefault.jpg)](https://youtu.be/BkitWdQ0-_o)
+
+**[Watch the video on YouTube](https://youtu.be/BkitWdQ0-_o)**
+
+| Swipe, review, delete | Mark for deletion | Browse | Biggest files |
+| :---: | :---: | :---: | :---: |
+| <img src=".github/images/swipe-review-delete.gif" width="200" alt="Swiping right to keep and left to mark, then reviewing two marked photos and deleting them"> | <img src=".github/images/clean-swipe.png" width="200" alt="A photo dragged left in the Clean tab, showing the Delete stamp"> | <img src=".github/images/browse.png" width="200" alt="The Browse tab with On this day, Albums, Videos, Screenshots, Biggest files, Duplicates and Categories"> | <img src=".github/images/biggest-files.png" width="200" alt="Biggest files, a photo grid sorted by size, with kept photos ticked"> |
+
+These are captures of the app running in the iOS Simulator, with CC0 and
+public-domain photos as the library.
+
+Current version: **6.2** (iOS 18+). Version 6.2.1, a small round of fixes, is
+being tested on a phone. The app is called **Album Sweep** and ships as
+`com.prathamshah.albumsweep`. The Xcode project, its targets, the module and
 the source folders keep `PhotoSwipe` as a codename.
 
-V6 is finished. What was measured, what was left unmeasured, and what I got
-wrong along the way are in the handoff below and in `LEARNINGS.md`.
+The v6 feature set is complete. What was measured, what was left unmeasured, and
+what I got wrong along the way are in the handoff below and in `LEARNINGS.md`.
 
 ---
 
-> **License notice:** This project is **not licensed for reuse** (all rights
-> reserved). Optional release builds use PE-Core-S16-384 and AuraFace-v1,
-> published under Apache 2.0. Exact source revisions, checksums, conversions,
-> and AuraFace's unresolved training-data provenance are recorded in
+> **License:** the code is under the [MIT License](LICENSE). The Core ML models
+> are not in this repository and keep their own terms: PE-Core-S16-384 and
+> AuraFace-v1 are published under Apache 2.0. Exact source revisions, checksums,
+> conversions, and AuraFace's unresolved training-data provenance are recorded in
 > `THIRD_PARTY_LICENSES.md` and generated provenance files.
+
+Bug reports and small fixes are welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
@@ -453,7 +468,8 @@ store would let each container migrate the other's tables away on open.
 ├── PhotoSwipeTests/         # Tokenizer, retrieval, face grouping, streak, summary, link tests
 ├── scripts/                 # convert_pe_core.py, convert_auraface.py
 ├── Design/                  # Owner-supplied app-icon source SVGs
-├── LICENSE                  # All rights reserved
+├── CONTRIBUTING.md          # Bug reports, building, pull requests
+├── LICENSE                  # MIT
 └── THIRD_PARTY_LICENSES.md  # Model and DMScrollBar license notes
 ```
 
@@ -478,7 +494,7 @@ Run `./scripts/verify.sh --release` separately with the local model packages ins
 this checks an unsigned Release build, not signing or an App Store archive. Device
 behaviour and performance still need checks on a real phone.
 
-`AGENTS.md`, `docs/DECISIONS.md`, `README.md`, `THIRD_PARTY_LICENSES.md` and
+`AGENTS.md`, `CONTRIBUTING.md`, `docs/DECISIONS.md`, `README.md`, `THIRD_PARTY_LICENSES.md` and
 `LEARNINGS.md` are tracked. Other engineering notes, build briefs and personal
 scratch notes stay local. Historical references in the decision log may therefore
 point to files available only in the owner's original checkout.

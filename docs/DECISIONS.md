@@ -144,6 +144,7 @@ is a session transcript on the owner's machine rather than a document.
 * 2026-09-19 · Debug diagnostics print no query text, asset id, name or face id · people are ordinals and labels are ordinals · fix-39, fix-58, fix-61
 * 2026-09-20 · The privacy policy and support page will be hosted from a separate public site repo · the app repo is private and GitHub Pages on the Free plan needs a public one · hosting-options, ROADMAP
 * 2026-09-18 · Only `glintr100.onnx` is taken from the AuraFace repo · the SCRFD detector and landmark files shipped beside it come from InsightFace's antelopev2 and are non-commercial, so detection and landmarks stay with Apple Vision · scripts/convert_auraface.py, THIRD_PARTY_LICENSES, model-selection-2026-09
+* 2027-01-01 · `LICENSE` is MIT, reversing 2026-09-19 · the owner's choice as the repo goes public; model weights are not in the repo and keep their Apache-2.0 terms · chat 2027-01-01
 
 ## Repo and workflow
 
@@ -167,6 +168,7 @@ is a session transcript on the owner's machine rather than a document.
 * 2026-09-27 · scripts/verify.sh is the shared Debug build and non-performance test command, with a separate unsigned Release mode · fresh per-run output and source fingerprints prevent stale or concurrently edited source from being reported as verified; device checks remain separate · scripts/verify.sh
 * 2026-09-27 · Current instructions prohibit any edit to historical documents, reversing the 2026-09-20 banner exception · later corrections belong in a new note, index entry or decision · AGENTS.md
 * 2026-09-27 · The fix-73, fix-74 and fix-75 decisions above describe pending work in the owner's original checkout at the time this log becomes tracked · their code is uncommitted and device checks are pending; do not infer that those fixes exist on every branch · owner checkout on 2026-09-27
+* 2027-01-01 · README images live in `.github/images` and show only CC0 and public-domain photos · `docs/` is ignored by default, and a real library or the CC-BY demo set would bring privacy or credit duties · chat 2027-01-01
 
 ## Measured and closed
 
