@@ -89,6 +89,7 @@ demo/
 !THIRD_PARTY_LICENSES.md
 !LEARNINGS.md
 !AGENTS.md
+!CONTRIBUTING.md
 !docs/
 docs/**
 !docs/DECISIONS.md

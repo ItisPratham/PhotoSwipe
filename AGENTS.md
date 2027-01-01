@@ -39,6 +39,7 @@ current instructions take precedence over historical workflow statements.
 | --- | --- | --- | --- |
 | `AGENTS.md` | tracked | living | Shared instructions for every agent and LLM |
 | `README.md` | tracked | living | Public description, device numbers, build steps |
+| `CONTRIBUTING.md` | tracked | living | Bug reports, building and pull requests, for outside contributors |
 | `LEARNINGS.md` | tracked | living | Lessons worth keeping in the repo |
 | `THIRD_PARTY_LICENSES.md` | tracked | living | What ships, under whose licence |
 | `FUTURE_ROADMAP.md` | local | living | Parked work and the owner's list, with pointers into `docs/` |
