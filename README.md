@@ -1,12 +1,16 @@
 # Album Sweep
 
-**A photo cleaner for iOS you swipe through.** Clear years of camera-roll clutter
-one swipe at a time — swipe left to mark a photo for deletion, swipe right to
-keep it. Nothing is deleted until you review and confirm, so you can move fast
-without fear.
+**An open-source, private photo cleaner for iPhone.** Swipe left to mark a photo
+for deletion, swipe right to keep it. Nothing is deleted until you review the
+batch and confirm it.
 
-Album Sweep runs entirely on your device. There's no account, no upload, and no
-tracking — your library never leaves your phone.
+It also finds duplicates, groups photos by the people in them, and searches your
+library from a description. All of that runs on the phone. Album Sweep has no
+account, no ads and no tracking, and it never uploads your photos.
+
+This is a portfolio project, built in Swift and SwiftUI. On an iPhone 14 Plus, a
+warm search over a 30,000-photo index takes about 30 ms
+([all measurements](#final-v6-handoff)).
 
 [![Watch the Album Sweep video on YouTube](https://i.ytimg.com/vi/BkitWdQ0-_o/maxresdefault.jpg)](https://youtu.be/BkitWdQ0-_o)
 
